@@ -1,0 +1,144 @@
+syntax = "proto3";
+
+package miner;
+
+service MinerService {
+  // Submit a transaction to the network
+  rpc SubmitTransaction (TransactionRequest) returns (Ack) {}
+  
+  // Propose a new block to the network
+  rpc ProposeBlock (BlockRequest) returns (Ack) {}
+  
+  // Sync the blockchain from a peer
+  rpc SyncChain (SyncRequest) returns (stream BlockResponse) {}
+
+  // Get account state (balance, nonce)
+  rpc GetState (GetStateRequest) returns (GetStateResponse) {}
+
+  // Execute a read-only contract call
+  rpc Call (CallRequest) returns (CallResponse) {}
+
+  // Get data from storage
+  rpc GetData (GetDataRequest) returns (GetDataResponse) {}
+
+  // Get block by hash or index
+  rpc GetBlock (GetBlockRequest) returns (BlockResponse) {}
+
+  // Get transaction by hash
+  rpc GetTransaction (GetTransactionRequest) returns (TransactionResponse) {}
+
+  // Subscribe to events
+  rpc SubscribeEvents (SubscribeEventsRequest) returns (stream EventResponse) {}
+}
+
+message TransactionRequest {
+  string principal_type = 1;
+  string principal_id = 2;
+  string app_id = 3;
+  string type = 4;
+  string payload_json = 5;
+  string auth_json = 6;
+  double timestamp = 7;
+}
+
+message BlockRequest {
+  int32 index = 1;
+  double timestamp = 2;
+  string transactions_json = 3;
+  string previous_hash = 4;
+  string hash = 5;
+  int32 nonce = 6;
+  string validator = 7;
+  string signature = 8;
+}
+
+message SyncRequest {
+  int32 start_index = 1;
+}
+
+message BlockResponse {
+  int32 index = 1;
+  double timestamp = 2;
+  string transactions_json = 3;
+  string previous_hash = 4;
+  string hash = 5;
+  int32 nonce = 6;
+  string validator = 7;
+  string signature = 8;
+}
+
+message Ack {
+  bool success = 1;
+  string message = 2;
+}
+
+message GetStateRequest {
+  string address = 1;
+}
+
+message GetStateResponse {
+  string address = 1;
+  double balance = 2;
+  int32 nonce = 3;
+  bool exists = 4;
+  string data = 5;
+}
+
+message CallRequest {
+  string contract_address = 1;
+  string method = 2;
+  string args_json = 3; // JSON list of arguments
+  string sender = 4;    // Optional sender address for context
+}
+
+message CallResponse {
+  bool success = 1;
+  string result_json = 2; // JSON result
+  string error = 3;
+}
+
+message GetDataRequest {
+  string address = 1;
+  string key = 2;
+}
+
+message GetDataResponse {
+  string data = 1;
+  bool exists = 2;
+}
+
+message GetBlockRequest {
+  string hash = 1;
+  int32 index = 2; // If hash is empty, use index
+}
+
+message GetTransactionRequest {
+  string hash = 1;
+}
+
+message TransactionResponse {
+  string hash = 1;
+  string principal_type = 2;
+  string principal_id = 3;
+  string app_id = 4;
+  string type = 5;
+  string payload_json = 6;
+  double timestamp = 7;
+  string status = 8; // "PENDING", "MINED", "FAILED"
+  int32 block_index = 9;
+  string error = 10;
+  repeated EventResponse events = 11;
+}
+
+message SubscribeEventsRequest {
+  string contract_address = 1; // Optional filter
+}
+
+message EventResponse {
+  string contract_address = 1;
+  string event_name = 2;
+  string args_json = 3;
+  string tx_hash = 4;
+  int32 block_index = 5;
+  double timestamp = 6;
+}
