@@ -265,6 +265,14 @@ class Compiler:
             self.emit("ADD")
         elif node.operator == "-":
             self.emit("SUB")
+        elif node.operator == "*":
+            self.emit("MUL")
+        elif node.operator == "/":
+            self.emit("DIV")
+        elif node.operator == "%":
+            self.emit("MOD")
+        elif node.operator == "**":
+            self.emit("EXP")
 
     def visit_Logical(self, node):
         self.visit(node.left)

@@ -147,7 +147,8 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
                         "app_id": tx.app_id,
                         "type": tx.type,
                         "payload": tx.payload,
-                        "auth": tx.auth
+                        "auth": tx.auth,
+                        "hash": tx.calculate_hash() if hasattr(tx, 'calculate_hash') else tx.get('hash')
                     }
                 tx_list.append(tx_data)
             
@@ -262,7 +263,8 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
                         "app_id": tx.app_id,
                         "type": tx.type,
                         "payload": tx.payload,
-                        "auth": tx.auth
+                        "auth": tx.auth,
+                        "hash": tx.calculate_hash() if hasattr(tx, 'calculate_hash') else tx.get('hash')
                     }
                 tx_list.append(tx_data)
             

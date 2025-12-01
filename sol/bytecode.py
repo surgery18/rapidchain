@@ -35,19 +35,10 @@ OPCODES = {
             "POP",
             "ADD",
             "SUB",
-            "CALL",
-            "EXT_CALL",
-            "RETURN",
-            "EMIT",
-            "JUMP_IF_FALSE",
-            "JUMP",
-            "STORE_INDEX",
-            "LOAD_PROPERTY",
-            "STORE_PROPERTY",
-            "PUSH",
-            "POP",
-            "ADD",
-            "SUB",
+            "MUL",
+            "DIV",
+            "MOD",
+            "EXP",
             "CALL",
             "EXT_CALL",
             "RETURN",
@@ -364,6 +355,9 @@ class VirtualMachine:
         self.ip = start
         try:
             self.execute()
+            if self.stack:
+                return self.stack[-1]
+            return None
         finally:
             self.ip = saved
             self.current_wallet = saved_wallet
@@ -449,15 +443,45 @@ class VirtualMachine:
         mp[idx] = val
 
     # arithmetic / logic
+    # arithmetic / logic
+    UINT256_MOD = 2**256
+
+    def _to_uint256(self, val):
+        return val % self.UINT256_MOD
+
     def op_ADD(self):
         b = self._pop()
         a = self._pop()
-        self._push(a + b)
+        self._push(self._to_uint256(a + b))
 
     def op_SUB(self):
         b = self._pop()
         a = self._pop()
-        self._push(a - b)
+        self._push(self._to_uint256(a - b))
+
+    def op_MUL(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(self._to_uint256(a * b))
+
+    def op_DIV(self):
+        b = self._pop()
+        a = self._pop()
+        if b == 0:
+            raise Exception("Division by zero")
+        self._push(self._to_uint256(a // b))
+
+    def op_MOD(self):
+        b = self._pop()
+        a = self._pop()
+        if b == 0:
+            raise Exception("Modulo by zero")
+        self._push(self._to_uint256(a % b))
+
+    def op_EXP(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(pow(a, b, self.UINT256_MOD))
 
     def op_AND(self):
         b = self._pop()

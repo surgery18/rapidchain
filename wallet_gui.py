@@ -701,6 +701,14 @@ class ModernWalletGUI(ctk.CTk):
                                 # Just show preview
                                 code_prev = data_json["code"][:200] + "..." if len(data_json["code"]) > 200 else data_json["code"]
                                 ctk.CTkLabel(code_frame, text=code_prev, font=("Courier", 11), text_color="#ccc", justify="left").pack(padx=15, pady=15, anchor="w")
+
+                            if data_json.get("storage"):
+                                ctk.CTkLabel(scroll, text="Contract Storage", font=("Roboto", 18, "bold")).pack(anchor="w", pady=(30, 10))
+                                store_frame = ctk.CTkFrame(scroll, fg_color="#111", corner_radius=5)
+                                store_frame.pack(fill="x")
+                                
+                                store_str = json.dumps(data_json["storage"], indent=2)
+                                ctk.CTkLabel(store_frame, text=store_str, font=("Courier", 11), text_color="#ccc", justify="left").pack(padx=15, pady=15, anchor="w")
                         except: pass
 
                 self.after(0, lambda: show(acc))
