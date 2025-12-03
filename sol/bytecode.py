@@ -14,6 +14,7 @@ OPCODES = {
             "INIT_VAR",
             "INIT_MAP",
             "INIT_NESTED_MAP",
+            "INIT_ARRAY",
             "EVENT_DECLARE",
             "EVENT_PARAM",
             "EVENT_END",
@@ -31,6 +32,7 @@ OPCODES = {
             "STORE_INDEX",
             "LOAD_PROPERTY",
             "STORE_PROPERTY",
+            "MAKE_ARRAY",
             "PUSH",
             "POP",
             "ADD",
@@ -56,6 +58,12 @@ OPCODES = {
             "SET_REQUIRED_PRINCIPAL",
             "LOAD_MSG_APP",
             "LOAD_MSG_TYPE",
+            "EQ",
+            "NE",
+            "LT",
+            "GT",
+            "LTE",
+            "GTE",
         ],
         1,
     )
@@ -130,6 +138,7 @@ def decode_numerical_bytecode(bytecode: List[int]) -> List[Tuple[str, Any]]:
         "INIT_VAR": ["s", "s"],
         "INIT_MAP": ["s", "s"],
         "INIT_NESTED_MAP": ["s", "s"],
+        "INIT_ARRAY": ["s", "s"],
         "EVENT_DECLARE": ["s"],
         "EVENT_PARAM": ["s", "s"],
         "EVENT_END": [],
@@ -140,16 +149,6 @@ def decode_numerical_bytecode(bytecode: List[int]) -> List[Tuple[str, Any]]:
         "SET_MUTABILITY": ["b"],
         "SET_WALLET": ["b"],
         "SET_RETURN_TYPE": ["s"],
-        "FUNC_END": [],
-        "LOAD": ["s"],
-        "STORE": ["s"],
-        "LOAD_INDEX": [],
-        "STORE_INDEX": [],
-        "LOAD_PROPERTY": ["s"],
-        "STORE_PROPERTY": ["s"],
-        "POP": [],
-        "ADD": [],
-        "SUB": [],
         "CALL": ["s", "i"],
         "EXT_CALL": ["s", "i"],
         "RETURN": [],
@@ -167,6 +166,29 @@ def decode_numerical_bytecode(bytecode: List[int]) -> List[Tuple[str, Any]]:
         "SET_REQUIRED_PRINCIPAL": ["s"],
         "LOAD_MSG_APP": [],
         "LOAD_MSG_TYPE": [],
+        "LOAD": ["s"],
+        "STORE": ["s"],
+        "LOAD_INDEX": [],
+        "STORE_INDEX": [],
+        "LOAD_PROPERTY": ["s"],
+        "STORE_PROPERTY": ["s"],
+        "MAKE_ARRAY": ["i"],
+        "PUSH": [], # Special handled
+        "POP": [],
+        "ADD": [],
+        "SUB": [],
+        "MUL": [],
+        "DIV": [],
+        "MOD": [],
+        "EXP": [],
+        "EQ": [],
+        "NE": [],
+        "LT": [],
+        "GT": [],
+        "LTE": [],
+        "GTE": [],
+        "AND": [],
+        "OR": [],
     }
     
     def read_string(bc, idx):
@@ -386,6 +408,9 @@ class VirtualMachine:
     def op_INIT_NESTED_MAP(self, n, t):
         self.store[n] = defaultdict(lambda: defaultdict(int))
 
+    def op_INIT_ARRAY(self, n, t):
+        self.store[n] = []
+
     # stack
     def op_PUSH(self, v):
         self._push(v)
@@ -412,6 +437,9 @@ class VirtualMachine:
         if obj is None:
              self._push(None)
              return
+        if isinstance(obj, list) and p == "length":
+            self._push(len(obj))
+            return
         self._push(obj.get(p))
 
     def op_STORE_PROPERTY(self, p):
@@ -421,6 +449,10 @@ class VirtualMachine:
             obj[p] = val
         else:
             raise TypeError("STORE_PROPERTY on non‑dict")
+
+    def op_MAKE_ARRAY(self, n):
+        elements = [self._pop() for _ in range(n)][::-1]
+        self._push(elements)
 
     # map index access
     def op_LOAD_INDEX(self):
@@ -437,10 +469,13 @@ class VirtualMachine:
             idx = idx.id
         mp = self._pop()
         val = self._pop()
-        if not isinstance(mp, dict):
-            raise TypeError("STORE_INDEX on non‑dict")
+        if isinstance(mp, list):
+            mp[idx] = val
+        elif isinstance(mp, dict):
+            mp[idx] = val
+        else:
+            raise TypeError("STORE_INDEX on non‑dict or list")
         # print(f"DEBUG: STORE_INDEX key={idx} val={val} map_id={id(mp)}")
-        mp[idx] = val
 
     # arithmetic / logic
     # arithmetic / logic
@@ -492,6 +527,36 @@ class VirtualMachine:
         b = self._pop()
         a = self._pop()
         self._push(bool(a) or bool(b))
+
+    def op_EQ(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(a == b)
+
+    def op_NE(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(a != b)
+
+    def op_LT(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(a < b)
+
+    def op_GT(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(a > b)
+
+    def op_LTE(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(a <= b)
+
+    def op_GTE(self):
+        b = self._pop()
+        a = self._pop()
+        self._push(a >= b)
 
     # call / require
     def op_CALL(self, f, n):

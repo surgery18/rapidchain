@@ -29,7 +29,13 @@ class Lexer:
             ("WALLET", r"\bwallet\b"),  # wallet modifier
             ("USER", r"\buser\b"),      # user modifier
             ("APP", r"\bapp\b"),        # app modifier
+            ("ADDRESS", r"\baddress\b"),  # address type
+            ("IS", r"\bis\b"),  # inheritance keyword
+            ("SUPER", r"\bsuper\b"),  # super keyword for parent calls
+            ("VIRTUAL", r"\bvirtual\b"),  # virtual keyword for overrideable functions
+            ("OVERRIDE", r"\boverride\b"),  # override keyword for overriding functions
             ("CONTRACT", r"\b[Cc]ontract\b"),  # contract keyword (case-insensitive first letter)
+            ("CONSTRUCTOR", r"\bconstructor\b"),  # constructor keyword
             ("INTERFACE", r"\b[Ii]nterface\b"),  # interface keyword
             (
                 "FUNCTION",

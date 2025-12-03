@@ -161,6 +161,9 @@ class Blockchain:
                 elif tx_type == "DATA":
                     self._execute_data(sender_address, payload)
                     self.receipts[tx_hash] = {"status": "SUCCESS", "events": []}
+                elif tx_type == "ADMIN_FUND":
+                    self._execute_admin_fund(sender_address, payload)
+                    self.receipts[tx_hash] = {"status": "SUCCESS", "events": []}
             except Exception as e:
                 print(f"Transaction execution failed: {e}")
                 self.receipts[tx_hash] = {"status": "FAILED", "error": str(e), "events": []}
@@ -199,21 +202,29 @@ class Blockchain:
                 print("Missing public key or signature")
                 return False
             
-            # Verify address matches public key
-            import hashlib
-            import binascii
-            pk_bytes = binascii.unhexlify(public_key)
-            sha3_hash = hashlib.sha3_256(pk_bytes).digest()
-            computed_addr = "0x" + binascii.hexlify(sha3_hash[-20:]).decode()
-            if computed_addr != tx.principal_id:
-                print(f"Public key does not match address: expected {tx.principal_id}, got {computed_addr}")
-                return False
-                
-            if not Wallet.verify(tx_hash, signature, public_key):
-                print("Signature verification failed")
-                return False
+            # Special case for System account (admin)
+            if tx.principal_id == "System":
+                # Just verify the signature is valid for System transactions
+                if not Wallet.verify(tx_hash, signature, public_key):
+                    print("System account signature verification failed")
+                    return False
+            else:
+                # Verify address matches public key for normal wallets
+                import hashlib
+                import binascii
+                pk_bytes = binascii.unhexlify(public_key)
+                sha3_hash = hashlib.sha3_256(pk_bytes).digest()
+                computed_addr = "0x" + binascii.hexlify(sha3_hash[-20:]).decode()
+                if computed_addr != tx.principal_id:
+                    print(f"Public key does not match address: expected {tx.principal_id}, got {computed_addr}")
+                    return False
+                    
+                if not Wallet.verify(tx_hash, signature, public_key):
+                    print("Signature verification failed")
+                    return False
                 
         # TODO: Add APP/USER verification logic
+        
         
         return True
 
@@ -282,6 +293,28 @@ class Blockchain:
              
         vm = VirtualMachine(bytecode, address=contract_addr, owner_app=msg_app)
         vm.run_contract_initialization()
+        
+        # Run Constructor if exists
+        # Extract args from payload
+        args = payload.get("args", [])
+        try:
+            # Check if constructor exists in bytecode (by looking for FUNC_START __constructor__)
+            # The VM doesn't expose a simple "has function" check easily without parsing bytecode again or checking jump table if built.
+            # But call_function raises exception if not found.
+            # Let's try to call it.
+            print(f"Initializing contract {contract_addr} with args: {args}")
+            vm.call_function("__constructor__", args, wallet=sender)
+        except Exception as e:
+            # If it's just "Function not found", that's fine (no constructor)
+            if "Function '__constructor__' not found" not in str(e):
+                 # If it failed for other reasons (revert), we should probably fail deployment?
+                 # For now, let's print warning but allow deployment (or maybe re-raise?)
+                 # Solidity reverts deployment if constructor fails. Let's re-raise.
+                 if "not found" in str(e):
+                     pass # No constructor, ignore
+                 else:
+                     raise e
+
         contract_acc["storage"] = vm.store
         
         self.state[contract_addr] = contract_acc
@@ -362,6 +395,42 @@ class Blockchain:
             return None
         
         return account["storage"]["data"].get(key)
+    
+    def _execute_admin_fund(self, sender, payload):
+        """Execute ADMIN_FUND transaction - super admin funding"""
+        # Validate sender is System account
+        if sender != "System":
+            raise Exception("ADMIN_FUND can only be executed by System account")
+        
+        target_address = payload.get("target")
+        amount = payload.get("amount", 0)
+        
+        if not target_address:
+            raise Exception("ADMIN_FUND transaction requires 'target' field")
+        
+        if amount <= 0:
+            raise Exception("Amount must be positive")
+        
+        # Ensure both accounts exist
+        self._ensure_account(sender)
+        self._ensure_account(target_address)
+        
+        system_acc = self.state[sender]
+        target_acc = self.state[target_address]
+        
+        # Check System account has sufficient balance
+        if system_acc["balance"] < amount:
+            raise Exception(f"Insufficient balance in System account: {system_acc['balance']}")
+        
+        # Transfer funds
+        system_acc["balance"] -= amount
+        target_acc["balance"] += amount
+        
+        self.state[sender] = system_acc
+        self.state[target_address] = target_acc
+        
+        print(f"Admin Fund: {amount} from System to {target_address[:10]}...")
+
 
     def execute_call_readonly(self, contract_addr, method, args, sender=None):
         """Execute a contract call without modifying state (read-only)."""

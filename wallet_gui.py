@@ -38,6 +38,10 @@ class ModernWalletGUI(ctk.CTk):
         self.current_tab = None
         self.nav_buttons = {}
         
+        # Admin state
+        self.admin_wallet = None
+        self.admin_unlocked = False
+        
         # Load wallet or show welcome
         if self.client.load_wallet():
             self.setup_main_interface()
@@ -136,6 +140,7 @@ class ModernWalletGUI(ctk.CTk):
         self.nav_container = ctk.CTkFrame(self.sidebar, fg_color="transparent")
         self.nav_container.pack(fill="x", padx=10)
         
+        
         tabs = [
             ("Dashboard", "🏠"),
             ("Send", "💸"),
@@ -145,8 +150,10 @@ class ModernWalletGUI(ctk.CTk):
             ("Contracts", "📝"),
             ("Explorer", "🌍"),
             ("Deploy", "🚀"),
-            ("Data", "💾")
+            ("Data", "💾"),
+            ("Admin", "👑")
         ]
+        
         
         for name, icon in tabs:
             btn = ctk.CTkButton(self.nav_container, text=f"  {icon}  {name}", anchor="w",
@@ -840,6 +847,8 @@ class ModernWalletGUI(ctk.CTk):
                     with open(filename, "r") as f:
                         code_box.delete("1.0", "end")
                         code_box.insert("1.0", f.read())
+                        # Trigger parameter detection
+                        update_constructor_params()
                 except Exception as e:
                     messagebox.showerror("Error", f"Failed to load file: {e}")
 
@@ -851,32 +860,122 @@ class ModernWalletGUI(ctk.CTk):
         code_box.insert("1.0", "// Paste Solidity-like code here\ncontract MyContract {\n    // ...\n}")
         
         # Options Sidebar (Right)
-        opts_frame = ctk.CTkFrame(container, width=320, fg_color=THEME["bg_card"], corner_radius=15)
+        opts_frame = ctk.CTkFrame(container, width=380, fg_color=THEME["bg_card"], corner_radius=15)
         opts_frame.pack(side="right", fill="y")
         opts_frame.pack_propagate(False)
         
-        ctk.CTkLabel(opts_frame, text="Deployment Options", font=("Roboto", 16, "bold")).pack(pady=20)
+        # Scrollable content for options
+        opts_scroll = ctk.CTkScrollableFrame(opts_frame, fg_color="transparent")
+        opts_scroll.pack(fill="both", expand=True, padx=10, pady=10)
         
-        # Contract Name
-        ctk.CTkLabel(opts_frame, text="Contract Name (Alias):", font=("Roboto", 12)).pack(anchor="w", padx=20, pady=(0, 5))
-        name_entry = ctk.CTkEntry(opts_frame, placeholder_text="e.g. MyToken")
-        name_entry.pack(fill="x", padx=20, pady=(0, 15))
+        ctk.CTkLabel(opts_scroll, text="Deployment Options", font=("Roboto", 16, "bold")).pack(pady=(10, 20))
+        
+        # Contract Name (REQUIRED)
+        ctk.CTkLabel(opts_scroll, text="Contract Name (Alias) *", font=("Roboto", 12, "bold"), 
+                    text_color=THEME["accent"]).pack(anchor="w", padx=10, pady=(0, 5))
+        name_entry = ctk.CTkEntry(opts_scroll, placeholder_text="Required - e.g. MyToken")
+        name_entry.pack(fill="x", padx=10, pady=(0, 15))
+
+        # Constructor Parameters Container
+        constructor_frame = ctk.CTkFrame(opts_scroll, fg_color="transparent")
+        constructor_frame.pack(fill="x", padx=10, pady=(0, 15))
+        
+        # Storage for parameter entries
+        param_entries = {}
+        
+        def parse_constructor_params(code):
+            """Parse constructor parameters from contract code"""
+            try:
+                import re
+                # Find constructor declaration
+                pattern = r'constructor\s*\((.*?)\)'
+                match = re.search(pattern, code, re.DOTALL)
+                if not match:
+                    return []
+                
+                params_str = match.group(1).strip()
+                if not params_str:
+                    return []
+                
+                # Parse individual parameters
+                params = []
+                for param in params_str.split(','):
+                    param = param.strip()
+                    if param:
+                        # Format: "Type name" or "Type name = default"
+                        parts = param.split()
+                        if len(parts) >= 2:
+                            param_type = parts[0]
+                            param_name = parts[1]
+                            # Check for default value
+                            has_default = '=' in param
+                            params.append({
+                                'type': param_type,
+                                'name': param_name,
+                                'required': not has_default
+                            })
+                return params
+            except Exception as e:
+                print(f"Error parsing constructor: {e}")
+                return []
+        
+        def update_constructor_params():
+            """Update constructor parameter inputs based on current code"""
+            # Clear existing params
+            for widget in constructor_frame.winfo_children():
+                widget.destroy()
+            param_entries.clear()
+            
+            code = code_box.get("1.0", "end").strip()
+            params = parse_constructor_params(code)
+            
+            if params:
+                ctk.CTkLabel(constructor_frame, text="Constructor Parameters", 
+                           font=("Roboto", 13, "bold")).pack(anchor="w", pady=(5, 10))
+                
+                for param in params:
+                    # Parameter label
+                    label_text = f"{param['name']} ({param['type']})"
+                    if param['required']:
+                        label_text += " *"
+                    
+                    label = ctk.CTkLabel(constructor_frame, text=label_text, 
+                                       font=("Roboto", 11))
+                    label.pack(anchor="w", pady=(0, 3))
+                    
+                    # Parameter input
+                    placeholder = f"Enter {param['name']}"
+                    if not param['required']:
+                        placeholder += " (optional)"
+                    
+                    entry = ctk.CTkEntry(constructor_frame, placeholder_text=placeholder)
+                    entry.pack(fill="x", pady=(0, 10))
+                    param_entries[param['name']] = {
+                        'entry': entry,
+                        'type': param['type'],
+                        'required': param['required']
+                    }
+        
+        # Detect Parameters Button
+        ctk.CTkButton(opts_scroll, text="🔍 Detect Constructor Params", width=200, height=35,
+                     fg_color=THEME["bg_dark"], border_width=1, border_color=THEME["accent"],
+                     command=update_constructor_params).pack(pady=(0, 15))
 
         # Deploy As
         deploy_as = ctk.StringVar(value="wallet")
         
         # App Options Container
-        app_opts = ctk.CTkFrame(opts_frame, fg_color="transparent")
+        app_opts = ctk.CTkFrame(opts_scroll, fg_color="transparent")
         
         def toggle_app_opts():
             if deploy_as.get() == "app":
-                app_opts.pack(fill="x", padx=10, pady=5)
+                app_opts.pack(fill="x", pady=5)
             else:
                 app_opts.pack_forget()
 
-        ctk.CTkLabel(opts_frame, text="Deploy As:", font=("Roboto", 12)).pack(anchor="w", padx=20, pady=(10, 5))
-        ctk.CTkRadioButton(opts_frame, text="My Wallet", variable=deploy_as, value="wallet", command=toggle_app_opts).pack(anchor="w", padx=20, pady=5)
-        ctk.CTkRadioButton(opts_frame, text="Application", variable=deploy_as, value="app", command=toggle_app_opts).pack(anchor="w", padx=20, pady=5)
+        ctk.CTkLabel(opts_scroll, text="Deploy As:", font=("Roboto", 12)).pack(anchor="w", pady=(10, 5))
+        ctk.CTkRadioButton(opts_scroll, text="My Wallet", variable=deploy_as, value="wallet", command=toggle_app_opts).pack(anchor="w", pady=5)
+        ctk.CTkRadioButton(opts_scroll, text="Application", variable=deploy_as, value="app", command=toggle_app_opts).pack(anchor="w", pady=5)
         
         # App Specific Options
         ctk.CTkLabel(app_opts, text="App ID:", font=("Roboto", 12)).pack(anchor="w", padx=10, pady=(10, 2))
@@ -927,9 +1026,43 @@ class ModernWalletGUI(ctk.CTk):
             code = code_box.get("1.0", "end").strip()
             if not code: return self.log_message("No code provided", "error")
             
+            # Validate contract name (REQUIRED)
+            contract_name = name_entry.get().strip()
+            if not contract_name:
+                return self.log_message("Contract Name is required", "error")
+            
+            # Build args from parameter entries
+            args = []
+            code_params = parse_constructor_params(code)
+            
+            for param in code_params:
+                param_name = param['name']
+                entry_data = param_entries.get(param_name)
+                if entry_data:
+                    value = entry_data['entry'].get().strip()
+                    
+                    # Validate required fields
+                    if param['required'] and not value:
+                        return self.log_message(f"Parameter '{param_name}' is required", "error")
+                    
+                    if value:
+                        # Convert value based on type
+                        param_type = param['type']
+                        try:
+                            if param_type == "Integer":
+                                args.append(int(value))
+                            elif param_type == "String":
+                                args.append(value)
+                            elif param_type == "Boolean":
+                                args.append(value.lower() in ['true', '1', 'yes'])
+                            else:
+                                # Default: treat as string
+                                args.append(value)
+                        except ValueError:
+                            return self.log_message(f"Invalid value for {param_name} ({param_type})", "error")
+            
             as_app_val = None
             priv_key = None
-            contract_name = name_entry.get().strip()
             
             if deploy_as.get() == "app":
                 as_app_val = app_id_entry.get().strip()
@@ -939,29 +1072,46 @@ class ModernWalletGUI(ctk.CTk):
                 priv_key = key_input_entry.get().strip()
                 if not priv_key: return self.log_message("App Key required", "error")
 
-            def run():
-                try:
-                    res = self.client.deploy_contract(code, as_app=as_app_val, app_private_key=priv_key)
-                    if res["success"]:
-                        addr = res.get("contract_address")
-                        msg = f"Deployed! Address: {addr} (Tx: {res['tx_hash'][:10]}...)"
-                        
-                        # Auto-save if name provided
-                        if contract_name and addr:
+            # Prepare Transaction Object for Confirmation
+            class MockTx:
+                def __init__(self, type, principal, payload):
+                    self.type = type
+                    self.principal_id = principal
+                    self.payload = payload
+            
+            principal = self.client.wallet.address
+            if as_app_val:
+                principal = f"App: {as_app_val}"
+            
+            mock_tx = MockTx("DEPLOY", principal, {"code": "...", "args": args})
+            
+            def on_confirm():
+                def run():
+                    try:
+                        res = self.client.deploy_contract(code, as_app=as_app_val, app_private_key=priv_key, args=args)
+                        if res["success"]:
+                            addr = res.get("contract_address")
+                            msg = f"Deployed! Address: {addr} (Tx: {res['tx_hash'][:10]}...)"
+                            
+                            # Auto-save with the required name
                             self.client.save_deployed_contract(contract_name, addr)
                             msg += " [Saved to History]"
-                            
-                        self.after(0, lambda m=msg: self.log_message(m, "success"))
-                    else:
-                        err_msg = res["message"]
+                                
+                            self.after(0, lambda m=msg: self.log_message(m, "success"))
+                        else:
+                            err_msg = res["message"]
+                            self.after(0, lambda m=err_msg: self.log_message(m, "error"))
+                    except Exception as e:
+                        err_msg = str(e)
                         self.after(0, lambda m=err_msg: self.log_message(m, "error"))
-                except Exception as e:
-                    err_msg = str(e)
-                    self.after(0, lambda m=err_msg: self.log_message(m, "error"))
-            
-            threading.Thread(target=run, daemon=True).start()
+                
+                threading.Thread(target=run, daemon=True).start()
 
-        ctk.CTkButton(opts_frame, text="Deploy Now", height=45, fg_color=THEME["accent"], command=deploy).pack(fill="x", padx=20, pady=20, side="bottom")
+            self.show_transaction_dialog(mock_tx, on_confirm)
+
+        # Deploy Button at the bottom of the scrollable area
+        ctk.CTkButton(opts_scroll, text="Deploy Now", height=45, fg_color=THEME["accent"], command=deploy).pack(fill="x", pady=20)
+
 
     def show_transaction_dialog(self, tx, on_confirm):
         """Show a confirmation dialog for a transaction"""
@@ -1083,10 +1233,36 @@ class ModernWalletGUI(ctk.CTk):
             
             entries = {}
             for p in f["params"]:
-                ptype, pname = p.split(" ")
+                # Use rsplit to handle types with spaces (e.g. Map<K, V>)
+                parts = p.rsplit(" ", 1)
+                if len(parts) == 2:
+                    ptype, pname = parts
+                else:
+                    # Fallback
+                    ptype, pname = p.split(" ")[0], p.split(" ")[1]
+
                 ctk.CTkLabel(details_content, text=f"{pname} ({ptype})", font=("Roboto", 12)).pack(anchor="w", pady=(5, 0))
-                e = ctk.CTkEntry(details_content, width=400)
-                e.pack(anchor="w", pady=(0, 10))
+                
+                if ptype.lower() == "address":
+                    # Frame for entry + button
+                    frm = ctk.CTkFrame(details_content, fg_color="transparent")
+                    frm.pack(anchor="w", pady=(0, 10), fill="x")
+                    
+                    e = ctk.CTkEntry(frm, width=300)
+                    e.pack(side="left", padx=(0, 10))
+                    
+                    def fill_addr(entry=e):
+                        if self.client.wallet:
+                            entry.delete(0, "end")
+                            entry.insert(0, self.client.wallet.address)
+                            
+                    ctk.CTkButton(frm, text="My Address", width=80, height=28, 
+                                 fg_color=THEME["accent"], font=("Roboto", 10),
+                                 command=fill_addr).pack(side="left")
+                else:
+                    e = ctk.CTkEntry(details_content, width=400)
+                    e.pack(anchor="w", pady=(0, 10))
+                    
                 entries[pname] = e
                 
             res_label = ctk.CTkLabel(details_content, text="", font=("Courier", 14), text_color=THEME["accent"])
@@ -1161,7 +1337,24 @@ class ModernWalletGUI(ctk.CTk):
                     self.current_contract = addr
                     
                     def update_ui():
+                        seen_funcs = set()
                         for f in funcs:
+                            name = f["name"]
+                            
+                            # Filter out constructors
+                            if "constructor" in name.lower():
+                                continue
+                                
+                            # Filter out namespaced functions (containing double underscore)
+                            # We assume the global alias (clean name) is always present
+                            if "__" in name:
+                                continue
+                                
+                            # Deduplicate
+                            if name in seen_funcs:
+                                continue
+                            seen_funcs.add(name)
+                            
                             # Card for function
                             card = ctk.CTkFrame(scroll_list, fg_color=THEME["bg_card"], corner_radius=6)
                             card.pack(fill="x", pady=3, padx=2)
@@ -1448,6 +1641,175 @@ class ModernWalletGUI(ctk.CTk):
             threading.Thread(target=run, daemon=True).start()
             
         ctk.CTkButton(get_frame, text="Get", command=get, width=100, height=40, fg_color=THEME["bg_dark"]).pack(side="left")
+
+    # === ADMIN PANEL ===
+    def render_admin(self):
+        # Main Card Container
+        card = ctk.CTkFrame(self.content_area, fg_color=THEME["bg_card"], corner_radius=15)
+        card.pack(fill="both", expand=True, padx=20, pady=20)
+        
+        # Title
+        title_frame = ctk.CTkFrame(card, fg_color="transparent")
+        title_frame.pack(fill="x", padx=30, pady=20)
+        ctk.CTkLabel(title_frame, text="👑 Super Admin Panel", font=("Roboto", 28, "bold"), 
+                    text_color=THEME["accent"]).pack(side="left")
+        
+        # Check if admin is unlocked
+        if not self.admin_unlocked:
+            # Authentication Panel
+            auth_frame = ctk.CTkFrame(card, fg_color=THEME["bg_dark"], corner_radius=10)
+            auth_frame.pack(fill="both", expand=True, padx=30, pady=30)
+            
+            inner = ctk.CTkFrame(auth_frame, fg_color="transparent")
+            inner.place(relx=0.5, rely=0.5, anchor="center", relwidth=0.7)
+            
+            ctk.CTkLabel(inner, text="🔐 Admin Authentication", font=("Roboto", 24, "bold")).pack(pady=(0, 10))
+            ctk.CTkLabel(inner, text="Enter System account mnemonic to unlock admin features", 
+                        font=("Roboto", 13), text_color=THEME["text_sub"]).pack(pady=(0, 30))
+            
+            mnemonic_entry = ctk.CTkTextbox(inner, height=100, font=("Courier", 13), fg_color=THEME["bg_card"])
+            mnemonic_entry.pack(fill="x", pady=(0, 20))
+            
+            status_label = ctk.CTkLabel(inner, text="", font=("Roboto", 12))
+            status_label.pack(pady=(0, 10))
+            
+            def unlock():
+                try:
+                    mnemonic = mnemonic_entry.get("1.0", "end").strip()
+                    if not mnemonic:
+                        status_label.configure(text="Please enter a mnemonic", text_color=THEME["error"])
+                        return
+                    
+                    # Load admin wallet
+                    self.admin_wallet = self.client.load_admin_wallet(mnemonic)
+                    self.admin_unlocked = True
+                    
+                    # Refresh the admin panel
+                    self.show_toast("Admin Unlocked!")
+                    self.switch_tab("Admin")
+                    
+                except Exception as e:
+                    status_label.configure(text=f"Error: {str(e)}", text_color=THEME["error"])
+            
+            ctk.CTkButton(inner, text="Unlock Admin Panel", height=50, font=("Roboto", 16, "bold"),
+                         fg_color=THEME["accent"], command=unlock).pack(fill="x")
+            
+        else:
+            # Admin Panel (Unlocked)
+            content = ctk.CTkScrollableFrame(card, fg_color="transparent")
+            content.pack(fill="both", expand=True, padx=30, pady=(0, 30))
+            
+            # System Account Balance
+            balance_card = ctk.CTkFrame(content, fg_color=THEME["bg_dark"], corner_radius=10)
+            balance_card.pack(fill="x", pady=(0, 20))
+            
+            ctk.CTkLabel(balance_card, text="System Account Balance", 
+                        font=("Roboto", 14), text_color=THEME["text_sub"]).pack(anchor="w", padx=20, pady=(20, 5))
+            
+            self.system_balance_label = ctk.CTkLabel(balance_card, text="Loading...", 
+                                                     font=("Roboto", 36, "bold"), text_color=THEME["success"])
+            self.system_balance_label.pack(anchor="w", padx=20, pady=(0, 20))
+            
+            # Load system balance
+            def load_balance():
+                try:
+                    balance = self.client.get_system_balance()
+                    self.after(0, lambda: self.system_balance_label.configure(
+                        text=f"{balance:,.2f} COIN"))
+                except Exception as e:
+                    self.after(0, lambda: self.system_balance_label.configure(
+                        text=f"Error: {str(e)}", text_color=THEME["error"]))
+            
+            threading.Thread(target=load_balance, daemon=True).start()
+            
+            # Funding Form
+            form_card = ctk.CTkFrame(content, fg_color=THEME["bg_dark"], corner_radius=10)
+            form_card.pack(fill="x", pady=(0, 20))
+            
+            form = ctk.CTkFrame(form_card, fg_color="transparent")
+            form.pack(fill="both", padx=20, pady=20)
+            
+            ctk.CTkLabel(form, text="💰 Fund Wallet", font=("Roboto", 20, "bold")).pack(anchor="w", pady=(0, 20))
+            
+            # Target Address
+            ctk.CTkLabel(form, text="Target Wallet Address", font=("Roboto", 14, "bold")).pack(anchor="w", pady=(0, 5))
+            target_entry = ctk.CTkEntry(form, placeholder_text="0x...", height=45, font=("Courier", 14))
+            target_entry.pack(fill="x", pady=(0, 20))
+            
+            # Amount
+            ctk.CTkLabel(form, text="Amount (COIN)", font=("Roboto", 14, "bold")).pack(anchor="w", pady=(0, 5))
+            amount_entry = ctk.CTkEntry(form, placeholder_text="0.00", height=45, font=("Roboto", 14))
+            amount_entry.pack(fill="x", pady=(0, 30))
+            
+            # Status
+            status_label = ctk.CTkLabel(form, text="", font=("Roboto", 12))
+            status_label.pack(pady=(0, 10))
+            
+            # Fund Button
+            def fund_wallet():
+                try:
+                    target = target_entry.get().strip()
+                    amount = float(amount_entry.get().strip())
+                    
+                    if not target:
+                        status_label.configure(text="Please enter target address", text_color=THEME["error"])
+                        return
+                    
+                    if amount <= 0:
+                        status_label.configure(text="Amount must be positive", text_color=THEME["error"])
+                        return
+                    
+                    status_label.configure(text="Sending transaction...", text_color="white")
+                    
+                    def execute():
+                        try:
+                            result = self.client.admin_fund_wallet(self.admin_wallet, target, amount)
+                            
+                            if result["success"]:
+                                self.after(0, lambda: status_label.configure(
+                                    text=f"✓ Successfully funded {amount} COIN to {target[:10]}...", 
+                                    text_color=THEME["success"]))
+                                self.after(0, lambda: target_entry.delete(0, "end"))
+                                self.after(0, lambda: amount_entry.delete(0, "end"))
+                                self.after(0, lambda: self.show_toast("Funding Complete!"))
+                                self.after(0, lambda: load_balance())  # Refresh balance
+                                self.after(0, lambda: self.log_message(
+                                    f"Admin funded {amount} COIN to {target}", "success"))
+                            else:
+                                self.after(0, lambda: status_label.configure(
+                                    text=f"Error: {result['message']}", text_color=THEME["error"]))
+                                self.after(0, lambda: self.log_message(
+                                    f"Admin funding failed: {result['message']}", "error"))
+                        except Exception as e:
+                            err = str(e)
+                            self.after(0, lambda: status_label.configure(
+                                text=f"Error: {err}", text_color=THEME["error"]))
+                            self.after(0, lambda: self.log_message(f"Admin funding error: {err}", "error"))
+                    
+                    threading.Thread(target=execute, daemon=True).start()
+                    
+                except ValueError:
+                    status_label.configure(text="Invalid amount", text_color=THEME["error"])
+                except Exception as e:
+                    status_label.configure(text=f"Error: {str(e)}", text_color=THEME["error"])
+            
+            ctk.CTkButton(form, text="Fund Wallet", height=50, font=("Roboto", 16, "bold"),
+                         fg_color=THEME["accent"], command=fund_wallet).pack(fill="x")
+            
+            # Logout Button
+            logout_frame = ctk.CTkFrame(content, fg_color="transparent")
+            logout_frame.pack(fill="x", pady=(20, 0))
+            
+            def logout():
+                self.admin_wallet = None
+                self.admin_unlocked = False
+                self.show_toast("Admin Locked")
+                self.switch_tab("Admin")
+            
+            ctk.CTkButton(logout_frame, text="🔒 Lock Admin Panel", height=40,
+                         fg_color="transparent", border_width=2, border_color=THEME["text_sub"],
+                         text_color=THEME["text_sub"], hover_color=THEME["bg_dark"],
+                         command=logout).pack()
 
         
     def render_placeholder(self, title):

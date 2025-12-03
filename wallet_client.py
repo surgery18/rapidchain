@@ -259,7 +259,7 @@ class WalletClient:
     # Alias for compatibility
     execute_contract = exec_contract
     
-    def deploy_contract(self, code, as_app=None, app_private_key=None):
+    def deploy_contract(self, code, as_app=None, app_private_key=None, args=None):
         """Deploy a smart contract"""
         if not self.wallet:
             raise Exception("No wallet loaded")
@@ -273,6 +273,10 @@ class WalletClient:
         except Exception as e:
             return {"success": False, "message": f"Compilation Error: {e}", "tx_hash": None}
         
+        payload = {"code": hex_code}
+        if args:
+            payload["args"] = args
+
         # Determine principal
         if as_app:
             # Deploy as APP
@@ -289,7 +293,7 @@ class WalletClient:
                 app_wallet.address,
                 as_app,
                 "DEPLOY",
-                {"code": hex_code}
+                payload
             )
             tx.sign_app(app_wallet)
             sender_addr = app_wallet.address
@@ -300,7 +304,7 @@ class WalletClient:
                 self.wallet.address,
                 None,
                 "DEPLOY",
-                {"code": hex_code}
+                payload
             )
             tx.sign_wallet(self.wallet)
             sender_addr = self.wallet.address
@@ -566,4 +570,54 @@ class WalletClient:
             "app_id": app_id,
             "address": self.app_wallets[app_id].address,
             "public_key": self.app_wallets[app_id].public_key_hex
+        }
+    
+    # ========== ADMIN METHODS ==========
+    
+    def load_admin_wallet(self, admin_mnemonic):
+        """Load admin wallet (System account) from mnemonic"""
+        admin_wallet = Wallet(admin_mnemonic)
+        return admin_wallet
+    
+    def get_system_balance(self):
+        """Get System account balance"""
+        stub = self.get_stub()
+        req = miner_pb2.GetStateRequest(address="System")
+        try:
+            response = stub.GetState(req)
+            return response.balance if response.exists else 0
+        except Exception as e:
+            print(f"Error getting System balance: {e}")
+            return 0
+    
+    def admin_fund_wallet(self, admin_wallet, target_address, amount):
+        """Fund a wallet with coins from System account (admin only)"""
+        if not admin_wallet:
+            raise Exception("No admin wallet loaded")
+        
+        tx = Transaction(
+            "WALLET",
+            "System",  # Principal ID must be "System"
+            None,
+            "ADMIN_FUND",
+            {"target": target_address, "amount": amount}
+        )
+        tx.sign_wallet(admin_wallet)
+        
+        stub = self.get_stub()
+        req = miner_pb2.TransactionRequest(
+            principal_type=tx.principal_type,
+            principal_id=tx.principal_id,
+            app_id=tx.app_id if tx.app_id else "",
+            type=tx.type,
+            payload_json=json.dumps(tx.payload),
+            auth_json=json.dumps(tx.auth),
+            timestamp=tx.timestamp
+        )
+        
+        response = stub.SubmitTransaction(req)
+        return {
+            "success": response.success,
+            "message": response.message,
+            "tx_hash": tx.calculate_hash()
         }

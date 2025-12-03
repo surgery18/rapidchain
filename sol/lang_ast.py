@@ -20,10 +20,11 @@ class Program(Node):
 
 
 class ContractDeclaration(Node):
-    def __init__(self, name, body):
+    def __init__(self, name, body, parents=None):
         super().__init__()
         self.name = name
         self.body = body
+        self.parents = parents if parents else []  # List of parent contract names
 
     def __repr__(self):
         return f"({self.__class__.__name__})({self.body})"
@@ -41,6 +42,17 @@ class FunctionDeclaration(Node):
 
     def __repr__(self):
         return f"FunctionDeclaration(name={self.name}, params={self.params}, body={self.body}, modifiers={self.modifiers}, return_type={self.return_type})"
+
+
+class ConstructorDeclaration(Node):
+    def __init__(self, params, body, parent_calls=None):
+        super().__init__()
+        self.params = params
+        self.body = body
+        self.parent_calls = parent_calls if parent_calls else []  # List of (parent_name, args) tuples
+
+    def __repr__(self):
+        return f"ConstructorDeclaration(params={self.params}, body={self.body})"
 
 
 class EventDeclaration(Node):
@@ -99,6 +111,7 @@ class UnaryExpression(Node):
         return f"UnaryExpression(operator={self.operator}, right={self.right})"
 
 
+
 class Literal(Node):
     def __init__(self, value):
         super().__init__()
@@ -106,6 +119,15 @@ class Literal(Node):
 
     def __repr__(self):
         return f"Literal(value={self.value})"
+
+
+class ArrayLiteral(Node):
+    def __init__(self, elements):
+        super().__init__()
+        self.elements = elements
+
+    def __repr__(self):
+        return f"ArrayLiteral(elements={self.elements})"
 
 
 class Identifier(Node):
@@ -204,6 +226,15 @@ class EmitCall:
 
     def __repr__(self):
         return f"EmitCall(event={self.event}, args={self.args})"
+
+
+class SuperCall:
+    def __init__(self, method, args):
+        self.method = method
+        self.args = args
+
+    def __repr__(self):
+        return f"SuperCall(method={self.method}, args={self.args})"
 
 
 class ReturnStatement(Node):
@@ -317,11 +348,23 @@ class Parser:
     def parse_contract_declaration(self):
         self.consume("CONTRACT", "Expect 'contract' declaration.")
         name = self.consume("ID", "Expect contract name.").value
+        
+        # Parse inheritance: contract Child is Parent1, Parent2, ...
+        parents = []
+        if self.match("IS"):
+            while True:
+                parent_name = self.consume("ID", "Expect parent contract name.").value
+                parents.append(parent_name)
+                if not self.match("COMMA"):
+                    break
+        
         self.consume("LBRACE", "Expect '{' before contract body.")
         body = []
         while not self.check("RBRACE"):
             if self.peek().type == "FUNCTION":
                 body.append(self.parse_function_declaration())
+            elif self.peek().type == "CONSTRUCTOR":
+                body.append(self.parse_constructor_declaration())
             elif self.peek().type == "EVENT":
                 body.append(self.parse_event_declaration())
             elif self.peek().type in ["PUBLIC", "PRIVATE", "PROTECTED"]:
@@ -329,7 +372,7 @@ class Parser:
             else:
                 raise Exception(f"Unexpected token in contract body: {self.peek()}")
         self.consume("RBRACE", "Expect '}' after contract body.")
-        return ContractDeclaration(name, body)
+        return ContractDeclaration(name, body, parents)
 
     def parse_interface_declaration(self):
         self.consume("INTERFACE", "Expect 'interface' declaration.")
@@ -354,15 +397,24 @@ class Parser:
             return "String"
         if lower in ("integer", "int"):
             return "Integer"
+        if lower == "address":
+            return "Address"
         return type_name
 
     def parse_type(self):
-        base_type_raw = self.consume("ID", "Expected base type identifier.").value
+        # Handle both ID tokens and special type keywords like ADDRESS
+        if self.check("ADDRESS"):
+            base_type_raw = self.consume("ADDRESS", "Expected type identifier.").value
+        else:
+            base_type_raw = self.consume("ID", "Expected base type identifier.").value
         base_type = self.normalize_base_type(base_type_raw)
         if self.match("LT"):
             param_types = self.parse_type_parameters()
             self.consume("GT", "Expected '>' after type parameters.")
             full_type = f"{base_type}<{', '.join(param_types)}>"
+        elif self.match("LSQUARE"):
+            self.consume("RSQUARE", "Expected ']' after '[' for array type.")
+            full_type = f"{base_type}[]"
         else:
             full_type = base_type
         return full_type
@@ -431,6 +483,38 @@ class Parser:
         self.consume("RPAREN", "Expect ')' after parameters.")
         return EmitCall(name, params)
 
+    def parse_constructor_declaration(self):
+        self.consume("CONSTRUCTOR", "Expect 'constructor'.")
+        self.consume("LPAREN", "Expect '(' after constructor.")
+        params = self.parse_parameters()
+        # self.consume("RPAREN", "Expect ')' after parameters.") # parse_parameters consumes RPAREN
+        
+        # Parse parent constructor calls (Solidity style): constructor(params) Parent1(args) Parent2(args)
+        parent_calls = []
+        while not self.check("LBRACE"):
+            # Check if it's an identifier (parent contract name)
+            if self.check("ID"):
+                parent_name = self.advance().value
+                self.consume("LPAREN", f"Expect '(' after parent constructor '{parent_name}'.")
+                
+                # Parse arguments
+                args = []
+                if not self.check("RPAREN"):
+                    while True:
+                        args.append(self.parse_expression())
+                        if not self.match("COMMA"):
+                            break
+                
+                self.consume("RPAREN", "Expect ')' after parent constructor arguments.")
+                parent_calls.append((parent_name, args))
+            else:
+                break  # No more parent calls
+        
+        self.consume("LBRACE", "Expect '{' before constructor body.")
+        body = self.parse_block()
+        self.consume("RBRACE", "Expect '}' after constructor body.")
+        return ConstructorDeclaration(params, body, parent_calls)
+
     def parse_function_declaration(self, is_interface=False):
         # print("IN HERE")
         self.consume("FUNCTION", "Expect 'function'.")
@@ -445,9 +529,15 @@ class Parser:
         return_type = None
         if self.match("RETURNS"):
             self.consume("LPAREN", "Expect '(' after 'returns'.")
-            return_type = self.normalize_base_type(
-                self.consume("ID", "Expect return type.").value
-            )
+            # Handle ADDRESS and ID tokens for return type
+            if self.check("ADDRESS"):
+                return_type = self.normalize_base_type(
+                    self.consume("ADDRESS", "Expect return type.").value
+                )
+            else:
+                return_type = self.normalize_base_type(
+                    self.consume("ID", "Expect return type.").value
+                )
             # print(return_type)
             self.consume("RPAREN", "Expect ')' after return type.")
 
@@ -465,7 +555,8 @@ class Parser:
             "visibility": "public",  # default visibility
             "is_payable": False,
             "is_view": False,
-            "is_view": False,
+            "is_virtual": False,
+            "is_override": False,
             "requires_wallet": False,
             "requires_user": False,
             "requires_app": False,
@@ -489,6 +580,12 @@ class Parser:
             elif self.check("VIEW"):
                 modifiers["is_view"] = True
                 self.advance()
+            elif self.check("VIRTUAL"):
+                modifiers["is_virtual"] = True
+                self.advance()
+            elif self.check("OVERRIDE"):
+                modifiers["is_override"] = True
+                self.advance()
             elif self.check("WALLET"):
                 modifiers["requires_wallet"] = True
                 self.advance()
@@ -509,9 +606,13 @@ class Parser:
             "RPAREN"
         ):  # Check if the next token is not a closing parenthesis
             while True:
-                param_type = self.consume(
-                    "ID", "Expected parameter type"
-                ).value  # Expect the type
+                # Handle special type keywords like ADDRESS
+                if self.check("ADDRESS"):
+                    param_type = self.consume("ADDRESS", "Expected parameter type").value
+                else:
+                    param_type = self.consume(
+                        "ID", "Expected parameter type"
+                    ).value  # Expect the type
                 param_type = self.normalize_base_type(param_type)
                 
                 # Allow keywords as parameter names
@@ -523,6 +624,8 @@ class Parser:
                     param_name = self.consume("APP", "Expected parameter name").value
                 elif self.check("WALLET"):
                     param_name = self.consume("WALLET", "Expected parameter name").value
+                elif self.check("ADDRESS"):
+                    param_name = self.consume("ADDRESS", "Expected parameter name").value
                 else:
                     raise Exception("Expected parameter name")
 
@@ -781,7 +884,13 @@ class Parser:
             return Literal(False)
         if self.match("TRUE"):
             return Literal(True)
-        if self.match("NUMBER", "STRING"):
+        if self.match("NUMBER"):
+            val = self.previous().value
+            if '.' in val:
+                return Literal(float(val))
+            else:
+                return Literal(int(val))
+        if self.match("STRING"):
             return Literal(self.previous().value)
         if self.match("ID", "USER", "APP", "WALLET"):
             # return Identifier(self.previous().value)
@@ -828,6 +937,15 @@ class Parser:
                 else:
                     break  # No more properties or arrays to process
             return expr
+        if self.match("LSQUARE"):
+            elements = []
+            if not self.check("RSQUARE"):
+                while True:
+                    elements.append(self.parse_expression())
+                    if not self.match("COMMA"):
+                        break
+            self.consume("RSQUARE", "Expect ']' after array elements.")
+            return ArrayLiteral(elements)
         if self.match("LPAREN"):
             expr = self.parse_expression()
             self.consume("RPAREN", "Expect ')' after expression.")
@@ -846,6 +964,16 @@ class Parser:
             else:
                 raise Exception("Expected property name after 'msg.'")
             return BuiltinVariable("msg", property_name)
+        
+        # Handle super.method() calls
+        if self.match("SUPER"):
+            self.consume("DOT", "Expect '.' after 'super'.")
+            method_name = self.consume("ID", "Expect method name after 'super.'.").value
+            self.consume("LPAREN", "Expect '(' after super method name.")
+            args = self.parse_function_parameters()
+            self.consume("RPAREN", "Expect ')' after super method arguments.")
+            return SuperCall(method_name, args)
+        
         raise Exception(
             f"Expected expression, found '{self.peek().type}' at line {self.peek().line}"
         )

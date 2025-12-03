@@ -1,20 +1,20 @@
 // ERC-20 Token Contract Example
 contract ERC20Token {
     // Storage with visibility
-    private Map<String, Integer> balances;  // Maps user addresses to their balances
-    private Map<string, Map<String, Integer>> allowances; // Nested maps to handle allowances
+    private Map<address, Integer> balances;  // Maps user addresses to their balances
+    private Map<address, Map<address, Integer>> allowances; // Nested maps to handle allowances
     public Integer totalSupply;
     public String name;
     public str symbol;
     public int decimals;
 
     // Events for transactions
-    event Transfer(String from, String to, Integer amount);
-    event Approval(String owner, String spender, Integer tokens);
+    event Transfer(address from, address to, Integer amount);
+    event Approval(address owner, address spender, Integer tokens);
 
     /* Initialize the token contract with
        name, symbol, total supply, and decimal units */
-    function initialize(String tokenName, String tokenSymbol, Integer initialSupply, Integer decimalUnits) public wallet {
+    constructor(String tokenName, String tokenSymbol, Integer initialSupply, Integer decimalUnits) {
         this.name = tokenName;  // Set the token name
         this.symbol = tokenSymbol;  // Set the token symbol
         this.decimals = decimalUnits;  // Set the decimal units
@@ -23,7 +23,7 @@ contract ERC20Token {
     }
 
     // Transfer function with amount checks
-    function transfer(String to, Integer amount) public wallet {
+    function transfer(address to, Integer amount) public wallet {
         require(this.balances[msg.sender] >= amount && amount > 0, "Insufficient balance or invalid amount");
         this.balances[msg.sender] -= amount;  // Subtract from sender
         this.balances[to] += amount;  // Add to receiver
@@ -31,7 +31,7 @@ contract ERC20Token {
     }
 
     // Transfer from a function to handle delegated transfer
-    function transferFrom(String from, String to, Integer amount) public wallet {
+    function transferFrom(address from, address to, Integer amount) public wallet {
         require(this.balances[from] >= amount && this.allowances[from][msg.sender] >= amount, "Insufficient balance or allowance");
         this.balances[from] -= amount;  // Subtract from the source
         this.allowances[from][msg.sender] -= amount;  // Reduce the allowance
@@ -40,18 +40,18 @@ contract ERC20Token {
     }
 
     // Approve another user to spend on your behalf
-    function approve(String spender, Integer amount) public wallet {
+    function approve(address spender, Integer amount) public wallet {
         this.allowances[msg.sender][spender] = amount;  // Set the allowance
         emit Approval(msg.sender, spender, amount);  // Emit an approval event
     }
 
     // View function to check balance
-    function balanceOf(string owner) public view returns (Integer) {
+    function balanceOf(address owner) public view returns (Integer) {
         return this.balances[owner];  // Return the balance of the owner
     }
 
     // View function to check allowances
-    function allowance(String owner, String spender) public view returns (Integer) {
+    function allowance(address owner, address spender) public view returns (Integer) {
         return this.allowances[owner][spender];  // Return the allowance from owner to spender
     }
 
