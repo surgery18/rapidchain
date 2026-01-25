@@ -23,6 +23,7 @@ OPCODES = {
             "SET_VISIBILITY",
             "SET_PAYABLE",
             "SET_MUTABILITY",
+            "SET_PURE",
             "SET_WALLET",
             "SET_RETURN_TYPE",
             "FUNC_END",
@@ -75,6 +76,45 @@ TYPE_INT = 1
 TYPE_BOOL = 2
 TYPE_NONE = 3
 PUSH_TYPE_TAGS = {TYPE_STRING, TYPE_INT, TYPE_BOOL, TYPE_NONE}
+
+# ---------------------------------------------------------------------------
+#                         1.5. Gas Costs
+# ---------------------------------------------------------------------------
+OPCODE_GAS_COSTS = defaultdict(lambda: 10, { # Default cost 10
+    "STOP": 0,
+    "ADD": 15,
+    "SUB": 15,
+    "MUL": 20,
+    "DIV": 20,
+    "MOD": 20,
+    "EXP": 50, # High cost for exp
+    "LT": 15,
+    "GT": 15,
+    "LTE": 15,
+    "GTE": 15,
+    "EQ": 15,
+    "NE": 15,
+    "AND": 15,
+    "OR": 15,
+    "POP": 10,
+    "PUSH": 10,
+    "LOAD": 20,
+    "STORE": 50, # Storage write is expensive
+    "LOAD_INDEX": 20,
+    "STORE_INDEX": 100, # Storage write is expensive
+    "JUMP": 30,
+    "JUMP_IF_FALSE": 30,
+    "CALL": 100, # Base cost for call
+    "EXT_CALL": 500, # Expensive external call
+    "RETURN": 10,
+    "REVERT": 10,
+    "EMIT": 100, # Logs are costly
+    "SHA256": 100,
+    "ECRECOVER": 500,
+    "MAKE_ARRAY": 50,
+    "INIT_MAP": 50,
+    "INIT_VAR": 20,
+})
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +187,7 @@ def decode_numerical_bytecode(bytecode: List[int]) -> List[Tuple[str, Any]]:
         "SET_VISIBILITY": ["s"],
         "SET_PAYABLE": ["b"],
         "SET_MUTABILITY": ["b"],
+        "SET_PURE": ["b"],
         "SET_WALLET": ["b"],
         "SET_RETURN_TYPE": ["s"],
         "CALL": ["s", "i"],
@@ -311,6 +352,12 @@ class VirtualMachine:
         self.stack: List[Any] = []
         self.store: Dict[str, Any] = {}
         self.events: List[Dict] = [] # Captured events
+        
+        # Gas System
+        # Default plenty of gas if not specified for backward compatibility
+        self.gas_limit = 1_000_000_000 
+        self.gas_used = 0
+        
         # New Context Fields
         self.msg_sender = Principal("WALLET", "0xDEADBEEF")
         self.msg_value = 0
@@ -339,6 +386,13 @@ class VirtualMachine:
     def execute(self):
         while self.ip < len(self.prog):
             op, *args = self.prog[self.ip]
+            
+            # Gas Metering
+            cost = OPCODE_GAS_COSTS[op]
+            self.gas_used += cost
+            if self.gas_used > self.gas_limit:
+                 raise Exception(f"Gas Limit Exceeded: Used {self.gas_used} > Limit {self.gas_limit}")
+            
             getattr(self, f"op_{op}", self._nop)(*args)
             self.ip += 1
 
@@ -460,8 +514,13 @@ class VirtualMachine:
         if isinstance(idx, Principal):
             idx = idx.id
         mp = self._pop()
-        # Use [] access to trigger defaultdict creation
-        self._push(mp[idx])
+        
+        # Handle dicts (Maps) safely - lost defaultdict behavior on restore
+        if isinstance(mp, dict):
+            self._push(mp.get(idx, 0))
+        else:
+            # Arrays / Lists
+            self._push(mp[idx])
 
     def op_STORE_INDEX(self):
         idx = self._pop()
@@ -670,11 +729,13 @@ class VirtualMachine:
     def op_REVERT_WITH_MESSAGE(self):
         self.ip = len(self.prog)
 
-    def op_JUMP_IF_FALSE(self, *a):
-        pass
+    def op_JUMP_IF_FALSE(self, target):
+        val = self._pop()
+        if not val:
+            self.ip = target - 1
 
-    def op_JUMP(self, *a):
-        pass
+    def op_JUMP(self, target):
+        self.ip = target - 1
 
     def op_EVENT_DECLARE(self, *a):
         pass
@@ -695,6 +756,9 @@ class VirtualMachine:
         pass
 
     def op_SET_MUTABILITY(self, *a):
+        pass
+
+    def op_SET_PURE(self, *a):
         pass
 
     def op_SET_WALLET(self, requires):

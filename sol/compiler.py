@@ -358,6 +358,7 @@ class Compiler:
         self.emit("SET_VISIBILITY", node.modifiers.get("visibility", "public"))
         self.emit("SET_PAYABLE", node.modifiers.get("is_payable", False))
         self.emit("SET_MUTABILITY", node.modifiers.get("is_view", False))
+        self.emit("SET_PURE", node.modifiers.get("is_pure", False))
         
         # Handle Principal Modifiers
         if node.modifiers.get("requires_wallet", False):

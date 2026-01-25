@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>RapidChain Web3 Demo</title>
+		<style>
+			* {
+				margin: 0;
+				padding: 0;
+				box-sizing: border-box;
+			}
+			body {
+				font-family: "Segoe UI", system-ui, sans-serif;
+				background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 100%);
+				color: #e0e0e0;
+				min-height: 100vh;
+				padding: 2rem;
+			}
+			.container {
+				max-width: 900px;
+				margin: 0 auto;
+			}
+			h1 {
+				text-align: center;
+				font-size: 2.5rem;
+				margin-bottom: 0.5rem;
+				background: linear-gradient(90deg, #00d4ff, #7c3aed);
+				background-clip: text;
+				-webkit-background-clip: text;
+				-webkit-text-fill-color: transparent;
+			}
+			.subtitle {
+				text-align: center;
+				color: #888;
+				margin-bottom: 2rem;
+			}
+
+			/* Wallet Connection Header */
+			.wallet-bar {
+				display: flex;
+				justify-content: flex-end;
+				margin-bottom: 1.5rem;
+			}
+			.connect-btn {
+				padding: 0.75rem 1.5rem;
+				background: linear-gradient(135deg, #7c3aed, #5b21b6);
+				border: none;
+				border-radius: 8px;
+				color: #fff;
+				font-weight: 600;
+				cursor: pointer;
+				transition: all 0.2s;
+			}
+			.connect-btn:hover {
+				transform: translateY(-2px);
+				box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
+			}
+			.connect-btn.connected {
+				background: linear-gradient(135deg, #10b981, #059669);
+			}
+			.connect-btn:disabled {
+				opacity: 0.6;
+				cursor: not-allowed;
+			}
+
+			.wallet-address {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				background: rgba(255, 255, 255, 0.05);
+				padding: 0.5rem 1rem;
+				border-radius: 8px;
+				border: 1px solid rgba(255, 255, 255, 0.1);
+			}
+			.wallet-address code {
+				color: #10b981;
+			}
+
+			.stats {
+				display: flex;
+				gap: 1rem;
+				margin-bottom: 2rem;
+			}
+			.stat-card {
+				flex: 1;
+				background: rgba(255, 255, 255, 0.05);
+				border: 1px solid rgba(255, 255, 255, 0.1);
+				border-radius: 12px;
+				padding: 1.5rem;
+				text-align: center;
+			}
+			.stat-card h3 {
+				color: #888;
+				font-size: 0.9rem;
+				margin-bottom: 0.5rem;
+			}
+			.stat-card .value {
+				font-size: 2rem;
+				font-weight: bold;
+			}
+			.stat-card.app .value {
+				color: #00d4ff;
+			}
+			.stat-card.user .value {
+				color: #7c3aed;
+			}
+			.stat-card.wallet .value {
+				color: #10b981;
+			}
+
+			.section {
+				background: rgba(255, 255, 255, 0.03);
+				border: 1px solid rgba(255, 255, 255, 0.08);
+				border-radius: 16px;
+				padding: 1.5rem;
+				margin-bottom: 1.5rem;
+			}
+			.section h2 {
+				font-size: 1.2rem;
+				margin-bottom: 1rem;
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+			}
+			.section h2 .badge {
+				font-size: 0.7rem;
+				padding: 0.25rem 0.5rem;
+				border-radius: 4px;
+				font-weight: normal;
+			}
+			.badge.app {
+				background: #00d4ff33;
+				color: #00d4ff;
+			}
+			.badge.user {
+				background: #7c3aed33;
+				color: #7c3aed;
+			}
+			.badge.wallet {
+				background: #10b98133;
+				color: #10b981;
+			}
+
+			.form-row {
+				display: flex;
+				gap: 1rem;
+				margin-bottom: 1rem;
+			}
+			input {
+				flex: 1;
+				padding: 0.75rem 1rem;
+				border: 1px solid rgba(255, 255, 255, 0.15);
+				border-radius: 8px;
+				background: rgba(0, 0, 0, 0.3);
+				color: #fff;
+				font-size: 1rem;
+			}
+			input:focus {
+				outline: none;
+				border-color: #7c3aed;
+			}
+			button {
+				padding: 0.75rem 1.5rem;
+				border: none;
+				border-radius: 8px;
+				font-size: 1rem;
+				cursor: pointer;
+				transition: all 0.2s;
+				font-weight: 600;
+			}
+			button:hover {
+				transform: translateY(-2px);
+			}
+			button:disabled {
+				opacity: 0.5;
+				cursor: not-allowed;
+				transform: none;
+			}
+			button.app {
+				background: linear-gradient(135deg, #00d4ff, #0099cc);
+				color: #000;
+			}
+			button.user {
+				background: linear-gradient(135deg, #7c3aed, #5b21b6);
+				color: #fff;
+			}
+			button.wallet {
+				background: linear-gradient(135deg, #10b981, #059669);
+				color: #fff;
+			}
+
+			.log {
+				background: #000;
+				border-radius: 8px;
+				padding: 1rem;
+				font-family: "Consolas", monospace;
+				font-size: 0.85rem;
+				max-height: 200px;
+				overflow-y: auto;
+				margin-top: 1rem;
+			}
+			.log-entry {
+				margin-bottom: 0.5rem;
+			}
+			.log-entry.success {
+				color: #10b981;
+			}
+			.log-entry.error {
+				color: #ef4444;
+			}
+			.log-entry.info {
+				color: #888;
+			}
+			.log-entry.pending {
+				color: #f59e0b;
+			}
+
+			.description {
+				color: #888;
+				font-size: 0.9rem;
+				margin-bottom: 1rem;
+				line-height: 1.5;
+			}
+
+			.wallet-required {
+				opacity: 0.5;
+				pointer-events: none;
+			}
+			.wallet-required::after {
+				content: " (Connect wallet first)";
+				color: #f59e0b;
+				font-size: 0.8rem;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="container">
+			<h1>🔗 RapidChain Web3 Demo</h1>
+			<p class="subtitle">Demonstrating App, User, and Wallet Principals</p>
+
+			<!-- Wallet Connection Bar -->
+			<div class="wallet-bar">
+				<div id="wallet-status">
+					<button
+						class="connect-btn"
+						id="connect-btn"
+						onclick="connectWallet()">
+						🔌 Connect Wallet
+					</button>
+				</div>
+			</div>
+
+			<div class="stats">
+				<div class="stat-card app">
+					<h3>APP Actions</h3>
+					<div class="value" id="appCount">0</div>
+				</div>
+				<div class="stat-card user">
+					<h3>USER Actions</h3>
+					<div class="value" id="userCount">0</div>
+				</div>
+				<div class="stat-card wallet">
+					<h3>WALLET Actions</h3>
+					<div class="value" id="walletCount">0</div>
+				</div>
+			</div>
+
+			<!-- APP Section -->
+			<div class="section">
+				<h2>🏢 App Mint <span class="badge app">APP</span></h2>
+				<p class="description">
+					The <strong>APP</strong> principal represents a backend server. Only
+					the app that deployed this contract can call appMint(). The app signs
+					the transaction with its private key.
+				</p>
+				<div class="form-row">
+					<input
+						type="text"
+						id="mintTarget"
+						placeholder="Target address (0x...)" />
+					<input
+						type="number"
+						id="mintAmount"
+						placeholder="Amount"
+						value="100"
+						style="max-width: 120px" />
+					<button class="app" onclick="appMint()">Mint Tokens</button>
+				</div>
+			</div>
+
+			<!-- USER Section -->
+			<div class="section">
+				<h2>👤 User Claim <span class="badge user">USER</span></h2>
+				<p class="description">
+					The <strong>USER</strong> principal represents a virtual identity
+					managed by an app (like a database User ID or Email). The user doesn't
+					need a wallet - the app manages their keys and signs on their behalf!
+					This simulates how a Web2 user can seamlessly interact with Web3
+					features without friction.
+				</p>
+				<div class="form-row">
+					<input
+						type="text"
+						id="userId"
+						placeholder="User ID (e.g., user:alice)"
+						value="user:alice" />
+					<button class="user" onclick="userClaim()">Claim 10 Tokens</button>
+					<button
+						class="user"
+						style="
+							background: transparent;
+							border: 1px solid #7c3aed;
+							color: #7c3aed;
+							margin-left: 0.5rem;
+						"
+						onclick="checkUserBalance()">
+						Check Balance
+					</button>
+				</div>
+				<div style="margin-top: 0.5rem; color: #7c3aed; font-weight: bold">
+					Balance: <span id="userBalance">-</span>
+				</div>
+			</div>
+
+			<!-- WALLET Section -->
+			<div class="section" id="wallet-section">
+				<h2>💳 Wallet Transfer <span class="badge wallet">WALLET</span></h2>
+				<p class="description">
+					The <strong>WALLET</strong> principal is a traditional crypto wallet.
+					The user must sign the transaction themselves using the RapidChain
+					Wallet app. Self-custody!
+				</p>
+				<div class="form-row">
+					<input
+						type="text"
+						id="transferTo"
+						placeholder="Recipient address (0x...)" />
+					<input
+						type="number"
+						id="transferAmount"
+						placeholder="Amount"
+						value="10"
+						style="max-width: 120px" />
+					<button
+						class="wallet"
+						id="transfer-btn"
+						onclick="walletTransfer()"
+						disabled>
+						Transfer (via Wallet)
+					</button>
+				</div>
+			</div>
+
+			<!-- Log -->
+			<div class="section">
+				<h2>📜 Transaction Log</h2>
+				<div class="log" id="log">
+					<div class="log-entry info">
+						Ready. Click "Connect Wallet" to enable wallet transactions.
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script>
+			const API = "http://localhost:5000/api"
+			const WALLET_BRIDGE = "http://127.0.0.1:8545"
+
+			let walletConnected = false
+			let walletAddress = null
+			let pendingRequestId = null
+
+			function log(message, type = "info") {
+				const logEl = document.getElementById("log")
+				const entry = document.createElement("div")
+				entry.className = `log-entry ${type}`
+				entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`
+				logEl.insertBefore(entry, logEl.firstChild)
+			}
+
+			async function refreshStats() {
+				try {
+					const res = await fetch(`${API}/stats`)
+					const data = await res.json()
+					document.getElementById("appCount").textContent = data.appActions || 0
+					document.getElementById("userCount").textContent =
+						data.userActions || 0
+					document.getElementById("walletCount").textContent =
+						data.walletActions || 0
+				} catch (e) {
+					console.error("Failed to fetch stats:", e)
+				}
+			}
+
+			// ========== WALLET CONNECTION ==========
+
+			async function checkWalletAvailable() {
+				try {
+					const res = await fetch(`${WALLET_BRIDGE}/status`)
+					const data = await res.json()
+					return data.available === true
+				} catch (e) {
+					return false
+				}
+			}
+
+			async function connectWallet() {
+				const btn = document.getElementById("connect-btn")
+				btn.disabled = true
+				btn.textContent = "⏳ Connecting..."
+
+				// Check if wallet is available
+				const available = await checkWalletAvailable()
+				if (!available) {
+					log(
+						"Wallet not available. Is the RapidChain Wallet app running?",
+						"error",
+					)
+					btn.disabled = false
+					btn.textContent = "🔌 Connect Wallet"
+					return
+				}
+
+				log("Requesting wallet connection...", "pending")
+
+				try {
+					// Request connection
+					const res = await fetch(`${WALLET_BRIDGE}/connect`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ app_name: "RapidChain Demo" }),
+					})
+					const data = await res.json()
+
+					if (data.request_id) {
+						pendingRequestId = data.request_id
+						log("Please approve the connection in your wallet...", "pending")
+
+						// Poll for approval
+						pollConnectionStatus(data.request_id)
+					}
+				} catch (e) {
+					log("Failed to connect: " + e.message, "error")
+					btn.disabled = false
+					btn.textContent = "🔌 Connect Wallet"
+				}
+			}
+
+			async function pollConnectionStatus(requestId) {
+				const btn = document.getElementById("connect-btn")
+
+				const checkStatus = async () => {
+					try {
+						const res = await fetch(`${WALLET_BRIDGE}/request_status`, {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ request_id: requestId }),
+						})
+						const data = await res.json()
+
+						if (data.status === "approved") {
+							walletConnected = true
+							walletAddress = data.result?.address
+							updateWalletUI()
+							log(`✓ Wallet connected: ${walletAddress}`, "success")
+							return
+						} else if (data.status === "rejected") {
+							log("Connection rejected by user", "error")
+							btn.disabled = false
+							btn.textContent = "🔌 Connect Wallet"
+							return
+						}
+
+						// Still pending, check again
+						setTimeout(checkStatus, 1000)
+					} catch (e) {
+						setTimeout(checkStatus, 1000)
+					}
+				}
+
+				checkStatus()
+			}
+
+			function updateWalletUI() {
+				const statusEl = document.getElementById("wallet-status")
+				if (walletConnected && walletAddress) {
+					statusEl.innerHTML = `
+                    <div class="wallet-address">
+                        <span>🟢</span>
+                        <code>${walletAddress.substring(0, 8)}...${walletAddress.substring(38)}</code>
+                        <button class="connect-btn connected" onclick="disconnectWallet()" style="padding: 0.5rem 1rem; font-size: 0.85rem;">
+                            Disconnect
+                        </button>
+                    </div>
+                `
+
+					// Enable wallet actions
+					document.getElementById("transfer-btn").disabled = false
+					document
+						.getElementById("wallet-section")
+						.classList.remove("wallet-required")
+
+					// Auto-fill address inputs with connected wallet address
+					document.getElementById("mintTarget").value = walletAddress
+					document.getElementById("transferTo").value = walletAddress
+				} else {
+					statusEl.innerHTML = `
+                    <button class="connect-btn" id="connect-btn" onclick="connectWallet()">
+                        🔌 Connect Wallet
+                    </button>
+                `
+
+					// Disable wallet actions
+					document.getElementById("transfer-btn").disabled = true
+				}
+			}
+
+			async function disconnectWallet() {
+				try {
+					await fetch(`${WALLET_BRIDGE}/disconnect`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+					})
+				} catch (e) {}
+
+				walletConnected = false
+				walletAddress = null
+				updateWalletUI()
+				log("Wallet disconnected", "info")
+			}
+
+			// ========== TRANSACTION ACTIONS ==========
+
+			async function appMint() {
+				const target = document.getElementById("mintTarget").value
+				const amount = parseInt(document.getElementById("mintAmount").value)
+				if (!target) {
+					log("Please enter a target address", "error")
+					return
+				}
+
+				log(`APP: Minting ${amount} tokens to ${target}...`)
+				try {
+					const res = await fetch(`${API}/app/mint`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ target, amount }),
+					})
+					const data = await res.json()
+					if (data.success) {
+						log(`✓ Minted! TX: ${data.tx_hash}`, "success")
+						setTimeout(refreshStats, 1000)
+					} else {
+						log(`✗ Failed: ${data.message || data.error}`, "error")
+					}
+				} catch (e) {
+					log(`✗ Error: ${e.message}`, "error")
+				}
+			}
+
+			async function userClaim() {
+				const userId = document.getElementById("userId").value || "user:guest"
+
+				log(`USER: ${userId} claiming tokens...`)
+				try {
+					const res = await fetch(`${API}/user/claim`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ user_id: userId }),
+					})
+					const data = await res.json()
+					if (data.success) {
+						log(`✓ Claimed! TX: ${data.tx_hash}`, "success")
+						setTimeout(refreshStats, 1000)
+						setTimeout(checkUserBalance, 1000)
+					} else {
+						log(`✗ Failed: ${data.message || data.error}`, "error")
+					}
+				} catch (e) {
+					log(`✗ Error: ${e.message}`, "error")
+				}
+			}
+			async function checkUserBalance() {
+				const userId = document.getElementById("userId").value || "user:guest"
+				try {
+					const res = await fetch(`${API}/user/balance?user_id=${userId}`)
+					const data = await res.json()
+					document.getElementById("userBalance").textContent = data.balance
+				} catch (e) {
+					console.error("Failed to fetch balance:", e)
+				}
+			}
+
+			async function walletTransfer() {
+				if (!walletConnected) {
+					log("Please connect your wallet first", "error")
+					return
+				}
+
+				const to = document.getElementById("transferTo").value
+				const amount = parseInt(document.getElementById("transferAmount").value)
+				if (!to) {
+					log("Please enter a recipient address", "error")
+					return
+				}
+
+				log(
+					`WALLET: Requesting signature for transfer of ${amount} to ${to}...`,
+					"pending",
+				)
+
+				try {
+					// Send signing request to wallet
+					const res = await fetch(`${WALLET_BRIDGE}/sign`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							type: "CALL",
+							contract: CONTRACT_ADDRESS,
+							method: "walletTransfer",
+							args: [to, amount],
+						}),
+					})
+					const data = await res.json()
+
+					if (data.request_id) {
+						log("Please confirm the transaction in your wallet...", "pending")
+						pollTransactionStatus(data.request_id)
+					} else {
+						log(`Error: ${data.error}`, "error")
+					}
+				} catch (e) {
+					log(`✗ Error: ${e.message}`, "error")
+				}
+			}
+
+			async function pollTransactionStatus(requestId) {
+				const checkStatus = async () => {
+					try {
+						const res = await fetch(`${WALLET_BRIDGE}/request_status`, {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ request_id: requestId }),
+						})
+						const data = await res.json()
+
+						if (data.status === "approved") {
+							if (data.result?.success) {
+								log(
+									`✓ Transaction submitted! TX: ${data.result.tx_hash}`,
+									"success",
+								)
+							} else {
+								log(
+									`✗ Transaction failed: ${data.result?.error || "Unknown error"}`,
+									"error",
+								)
+							}
+							setTimeout(refreshStats, 1000)
+							return
+						} else if (data.status === "rejected") {
+							log("Transaction rejected by user", "error")
+							return
+						}
+
+						// Still pending
+						setTimeout(checkStatus, 1000)
+					} catch (e) {
+						setTimeout(checkStatus, 1000)
+					}
+				}
+
+				checkStatus()
+			}
+
+			// Contract address (set by server)
+			let CONTRACT_ADDRESS = ""
+
+			// Initialize
+			async function init() {
+				// Get contract info
+				try {
+					const res = await fetch(`${API}/info`)
+					const data = await res.json()
+					CONTRACT_ADDRESS = data.contract
+				} catch (e) {}
+
+				refreshStats()
+				checkUserBalance()
+				setInterval(refreshStats, 5000)
+
+				// Check if wallet is already connected
+				try {
+					const res = await fetch(`${WALLET_BRIDGE}/connection`)
+					const data = await res.json()
+					if (data.connected) {
+						walletConnected = true
+						walletAddress = data.address
+						updateWalletUI()
+						log(`Wallet already connected: ${walletAddress}`, "success")
+					}
+				} catch (e) {}
+			}
+
+			init()
+		</script>
+	</body>
+</html>

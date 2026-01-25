@@ -1,0 +1,4 @@
+# RapidChain PyWebView Wallet - Requirements
+# Install with: pip install -r requirements.txt
+
+pywebview>=4.0

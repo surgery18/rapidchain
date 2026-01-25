@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>RapidChain Wallet</title>
+
+		<!-- Google Fonts -->
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+			rel="stylesheet" />
+
+		<!-- Stylesheets -->
+		<link rel="stylesheet" href="css/variables.css" />
+		<link rel="stylesheet" href="css/main.css" />
+		<link rel="stylesheet" href="css/components.css" />
+		<link rel="stylesheet" href="css/animations.css" />
+	</head>
+	<body>
+		<!-- App Container -->
+		<div id="app">
+			<!-- Welcome Screen (shown if no wallet) -->
+			<div id="welcome-screen" class="screen">
+				<div class="welcome-container">
+					<div class="welcome-logo">
+						<div class="logo-icon">
+							<svg
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2">
+								<polygon
+									points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+							</svg>
+						</div>
+						<h1 class="logo-text">RapidChain</h1>
+						<p class="logo-tagline">Next Generation Blockchain Wallet</p>
+					</div>
+
+					<div class="welcome-actions">
+						<button class="btn btn-primary btn-lg" onclick="showCreateWallet()">
+							<span class="btn-icon">✨</span>
+							Create New Wallet
+						</button>
+						<button
+							class="btn btn-outline btn-lg"
+							onclick="showRestoreWallet()">
+							<span class="btn-icon">🔑</span>
+							Restore from Mnemonic
+						</button>
+					</div>
+
+					<div class="welcome-footer">
+						<p>Secure • Fast • Decentralized</p>
+					</div>
+				</div>
+			</div>
+
+			<!-- Create Wallet Modal -->
+			<div id="create-modal" class="modal">
+				<div class="modal-backdrop" onclick="closeModal('create-modal')"></div>
+				<div class="modal-content modal-lg">
+					<div class="modal-header">
+						<h2>🎉 Wallet Created!</h2>
+						<button class="modal-close" onclick="closeModal('create-modal')">
+							×
+						</button>
+					</div>
+					<div class="modal-body">
+						<div class="alert alert-warning">
+							<span class="alert-icon">⚠️</span>
+							<div>
+								<strong>Save Your Recovery Phrase!</strong>
+								<p>
+									Write these 12 words down and store them safely. Anyone with
+									this phrase can access your funds.
+								</p>
+							</div>
+						</div>
+
+						<div class="mnemonic-display" id="mnemonic-display">
+							<!-- Mnemonic words will be inserted here -->
+						</div>
+
+						<div class="form-group">
+							<label>Your Address</label>
+							<div class="address-display" id="new-address-display">
+								<code></code>
+								<button class="btn-icon-only" onclick="copyAddress()">
+									📋
+								</button>
+							</div>
+						</div>
+					</div>
+					<div class="modal-footer">
+						<button
+							class="btn btn-primary btn-lg"
+							onclick="confirmWalletCreated()">
+							I've Saved My Phrase
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Restore Wallet Modal -->
+			<div id="restore-modal" class="modal">
+				<div class="modal-backdrop" onclick="closeModal('restore-modal')"></div>
+				<div class="modal-content">
+					<div class="modal-header">
+						<h2>🔑 Restore Wallet</h2>
+						<button class="modal-close" onclick="closeModal('restore-modal')">
+							×
+						</button>
+					</div>
+					<div class="modal-body">
+						<div class="form-group">
+							<label for="restore-mnemonic">Enter Recovery Phrase</label>
+							<textarea
+								id="restore-mnemonic"
+								class="form-control"
+								rows="4"
+								placeholder="Enter your 12-word recovery phrase..."></textarea>
+						</div>
+					</div>
+					<div class="modal-footer">
+						<button
+							class="btn btn-outline"
+							onclick="closeModal('restore-modal')">
+							Cancel
+						</button>
+						<button class="btn btn-primary" onclick="restoreWallet()">
+							Restore Wallet
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Confirmation Modal -->
+			<div id="confirmation-modal" class="modal">
+				<div class="modal-backdrop"></div>
+				<div class="modal-content">
+					<div class="modal-header">
+						<h2 id="confirm-title">Confirm Transaction</h2>
+						<button class="modal-close" onclick="closeConfirmation()">×</button>
+					</div>
+					<div class="modal-body">
+						<div id="confirm-details">
+							<!-- Details will be injected here -->
+						</div>
+
+						<div class="alert alert-warning" style="margin-top: var(--space-4)">
+							<span class="alert-icon">⚠️</span>
+							<div>
+								<strong>Action Required</strong>
+								<p>
+									Please review the details above. This action cannot be undone.
+								</p>
+							</div>
+						</div>
+					</div>
+					<div class="modal-footer">
+						<button class="btn btn-outline" onclick="closeConfirmation()">
+							Cancel
+						</button>
+						<button id="confirm-btn" class="btn btn-primary">
+							Confirm & Sign
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Connection Request Modal -->
+			<div id="connection-request-modal" class="modal">
+				<div class="modal-backdrop"></div>
+				<div class="modal-content">
+					<div class="modal-header">
+						<h2 id="conn-req-title">Connection Request</h2>
+						<div class="badge badge-primary" id="conn-req-type">CONNECT</div>
+					</div>
+					<div class="modal-body">
+						<div
+							class="alert alert-info"
+							style="
+								margin-bottom: var(--space-4);
+								display: flex;
+								align-items: center;
+								gap: var(--space-3);
+							">
+							<div
+								style="
+									font-size: 2rem;
+									background: var(--bg-surface);
+									padding: 8px;
+									border-radius: 50%;
+								">
+								🔗
+							</div>
+							<div>
+								<strong id="conn-req-app-name">App Name</strong>
+								<div
+									id="conn-req-origin"
+									style="font-size: var(--text-sm); opacity: 0.8">
+									https://example.com
+								</div>
+							</div>
+						</div>
+
+						<div id="conn-req-details">
+							<!-- Details injected here -->
+						</div>
+					</div>
+					<div class="modal-footer">
+						<button class="btn btn-danger" onclick="rejectCurrentRequest()">
+							Reject
+						</button>
+						<button class="btn btn-success" onclick="approveCurrentRequest()">
+							Approve
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Main App Screen -->
+			<div id="main-screen" class="screen" style="display: none">
+				<!-- Sidebar -->
+				<nav class="sidebar">
+					<div class="sidebar-header">
+						<div class="logo-small">
+							<svg
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2">
+								<polygon
+									points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+							</svg>
+							<span>RapidChain</span>
+						</div>
+					</div>
+
+					<div class="sidebar-nav">
+						<a href="#" class="nav-item active" data-page="dashboard">
+							<span class="nav-icon">🏠</span>
+							<span class="nav-text">Dashboard</span>
+						</a>
+						<a href="#" class="nav-item" data-page="send">
+							<span class="nav-icon">💸</span>
+							<span class="nav-text">Send</span>
+						</a>
+						<a href="#" class="nav-item" data-page="transactions">
+							<span class="nav-icon">📜</span>
+							<span class="nav-text">Transactions</span>
+						</a>
+						<a href="#" class="nav-item" data-page="tokens">
+							<span class="nav-icon">🪙</span>
+							<span class="nav-text">Tokens</span>
+						</a>
+						<a href="#" class="nav-item" data-page="nfts">
+							<span class="nav-icon">🖼️</span>
+							<span class="nav-text">NFTs</span>
+						</a>
+						<a href="#" class="nav-item" data-page="contracts">
+							<span class="nav-icon">📝</span>
+							<span class="nav-text">Contracts</span>
+						</a>
+						<a href="#" class="nav-item" data-page="explorer">
+							<span class="nav-icon">🌍</span>
+							<span class="nav-text">Explorer</span>
+						</a>
+						<a href="#" class="nav-item" data-page="deploy">
+							<span class="nav-icon">🚀</span>
+							<span class="nav-text">Deploy</span>
+						</a>
+						<a href="#" class="nav-item" data-page="data">
+							<span class="nav-icon">💾</span>
+							<span class="nav-text">Data</span>
+						</a>
+						<a href="#" class="nav-item" data-page="admin">
+							<span class="nav-icon">👑</span>
+							<span class="nav-text">Admin</span>
+						</a>
+						<a href="#" class="nav-item" data-page="connections">
+							<span class="nav-icon">🔗</span>
+							<span class="nav-text">dApps</span>
+						</a>
+					</div>
+
+					<div class="sidebar-footer">
+						<div class="node-status">
+							<span class="status-dot online"></span>
+							<span>Node Online</span>
+						</div>
+						<div class="block-height" id="block-height">Block: Syncing...</div>
+					</div>
+				</nav>
+
+				<!-- Main Content Area -->
+				<main class="content">
+					<div id="page-content">
+						<!-- Page content will be loaded here -->
+					</div>
+				</main>
+			</div>
+
+			<!-- Toast Container -->
+			<div id="toast-container"></div>
+
+			<!-- Loading Overlay -->
+			<div id="loading-overlay" class="loading-overlay">
+				<div class="loader">
+					<div class="loader-spinner"></div>
+					<p class="loader-text">Loading...</p>
+				</div>
+			</div>
+		</div>
+
+		<!-- Scripts -->
+		<script src="js/api.js"></script>
+		<script src="js/components.js"></script>
+		<script src="js/router.js"></script>
+		<script src="js/pages/dashboard.js"></script>
+		<script src="js/pages/send.js"></script>
+		<script src="js/pages/transactions.js"></script>
+		<script src="js/pages/tokens.js"></script>
+		<script src="js/pages/nfts.js"></script>
+		<script src="js/pages/contracts.js"></script>
+		<script src="js/pages/explorer.js"></script>
+		<script src="js/pages/deploy.js"></script>
+		<script src="js/pages/data.js"></script>
+		<script src="js/pages/admin.js"></script>
+		<script src="js/pages/connections.js"></script>
+		<script src="js/app.js"></script>
+	</body>
+</html>

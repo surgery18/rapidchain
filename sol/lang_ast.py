@@ -557,6 +557,7 @@ class Parser:
             "is_view": False,
             "is_virtual": False,
             "is_override": False,
+            "is_pure": False,
             "requires_wallet": False,
             "requires_user": False,
             "requires_app": False,
@@ -574,11 +575,20 @@ class Parser:
             elif self.check("PROTECTED"):
                 modifiers["visibility"] = "protected"
                 self.advance()
+            elif self.check("INTERNAL"):
+                modifiers["visibility"] = "internal"
+                self.advance()
+            elif self.check("EXTERNAL"):
+                modifiers["visibility"] = "external"
+                self.advance()
             elif self.check("PAYABLE"):
                 modifiers["is_payable"] = True
                 self.advance()
             elif self.check("VIEW"):
                 modifiers["is_view"] = True
+                self.advance()
+            elif self.check("PURE"):
+                modifiers["is_pure"] = True
                 self.advance()
             elif self.check("VIRTUAL"):
                 modifiers["is_virtual"] = True

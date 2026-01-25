@@ -62,6 +62,9 @@ class Blockchain:
             acc = self.storage.get_account(key)
             return acc if acc else default
 
+        def items(self):
+            return self.storage.get_all_accounts().items()
+
     @property
     def app_registry(self):
         return self._AppRegistryProxy(self.storage)
@@ -84,6 +87,15 @@ class Blockchain:
 
     def get_latest_block(self):
         return self.storage.get_latest_block()
+
+    def add_transaction(self, transaction):
+        # Verify transaction signature/format before adding to pool
+        if not self.verify_transaction(transaction):
+            print("Invalid transaction rejected")
+            return False
+            
+        self.pending_transactions.append(transaction)
+        return True
 
     def add_block(self, new_block):
         latest = self.get_latest_block()
@@ -126,6 +138,7 @@ class Blockchain:
                 tx_type = tx.type
                 payload = tx.payload
                 auth = tx.auth
+                gas_limit = getattr(tx, 'gas_limit', None)
                 tx_obj = tx
 
             # Verify Transaction
@@ -153,10 +166,10 @@ class Blockchain:
                     self.receipts[tx_hash] = {"status": "SUCCESS", "events": []}
                 elif tx_type == "DEPLOY":
                     # Pass timestamp for deterministic address generation
-                    self._execute_deploy(sender_address, payload, msg_app, tx_obj.timestamp)
-                    self.receipts[tx_hash] = {"status": "SUCCESS", "events": []}
+                    contract_addr = self._execute_deploy(sender_address, payload, msg_app, tx_obj.timestamp, getattr(tx_obj, 'gas_limit', None))
+                    self.receipts[tx_hash] = {"status": "SUCCESS", "events": [], "contract_address": contract_addr}
                 elif tx_type == "CALL":
-                    events = self._execute_call(sender_address, payload, msg_sender, msg_app)
+                    events = self._execute_call(sender_address, payload, msg_sender, msg_app, getattr(tx_obj, 'gas_limit', None))
                     self.receipts[tx_hash] = {"status": "SUCCESS", "events": events}
                 elif tx_type == "DATA":
                     self._execute_data(sender_address, payload)
@@ -177,7 +190,8 @@ class Blockchain:
                 receipt["status"], 
                 receipt["events"], 
                 receipt.get("error", ""),
-                tx_obj.timestamp
+                tx_obj.timestamp,
+                receipt.get("contract_address")  # Pass contract address for DEPLOY txs
             )
 
     def get_principal_hash(self, p_type, p_id, app_id):
@@ -269,7 +283,7 @@ class Blockchain:
         self.state[receiver] = receiver_acc
         print(f"Transfer: {amount} from {sender[:10]}... to {receiver[:10]}...")
 
-    def _execute_deploy(self, sender, payload, msg_app, timestamp):
+    def _execute_deploy(self, sender, payload, msg_app, timestamp, gas_limit=None):
         code = payload.get("code")
         if not code:
             raise Exception("No code provided for deployment")
@@ -292,6 +306,8 @@ class Blockchain:
              bytecode = code
              
         vm = VirtualMachine(bytecode, address=contract_addr, owner_app=msg_app)
+        if gas_limit:
+            vm.gas_limit = gas_limit
         vm.run_contract_initialization()
         
         # Run Constructor if exists
@@ -326,7 +342,7 @@ class Blockchain:
             print(f"Deployed contract at {contract_addr} (Deployed by Wallet: {sender})")
         return contract_addr
 
-    def _execute_call(self, sender, payload, msg_sender, msg_app):
+    def _execute_call(self, sender, payload, msg_sender, msg_app, gas_limit=None):
         contract_addr = payload.get("contract")
         method = payload.get("method")
         args = payload.get("args", [])
@@ -344,6 +360,8 @@ class Blockchain:
              bytecode = code
 
         vm = VirtualMachine(bytecode, address=contract_addr, owner_app=contract_acc.get("owner_app"))
+        if gas_limit:
+             vm.gas_limit = gas_limit
         
         # Load storage
         vm.store = contract_acc["storage"]
@@ -432,7 +450,7 @@ class Blockchain:
         print(f"Admin Fund: {amount} from System to {target_address[:10]}...")
 
 
-    def execute_call_readonly(self, contract_addr, method, args, sender=None):
+    def execute_call_readonly(self, contract_addr, method, args, sender=None, gas_limit=None):
         """Execute a contract call without modifying state (read-only)."""
         if contract_addr not in self.state or not self.state[contract_addr]["code"]:
             raise Exception(f"Contract not found at {contract_addr}")
@@ -448,6 +466,8 @@ class Blockchain:
 
         # Create VM
         vm = VirtualMachine(bytecode, address=contract_addr, owner_app=self.state[contract_addr].get("owner_app"))
+        if gas_limit:
+             vm.gas_limit = gas_limit
         
         # Load storage (copy to avoid modification)
         vm.store = copy.deepcopy(self.state[contract_addr]["storage"])

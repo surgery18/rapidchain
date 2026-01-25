@@ -48,7 +48,7 @@ class Storage:
             )
         ''')
 
-        # Transactions table (hash -> data, block_idx, status, events, error)
+        # Transactions table (hash -> data, block_idx, status, events, error, contract_address)
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS transactions (
                 hash TEXT PRIMARY KEY,
@@ -57,9 +57,16 @@ class Storage:
                 status TEXT,
                 events TEXT,
                 error TEXT,
-                timestamp REAL
+                timestamp REAL,
+                contract_address TEXT
             )
         ''')
+        
+        # Schema migration: add contract_address column if it doesn't exist
+        try:
+            cursor.execute('ALTER TABLE transactions ADD COLUMN contract_address TEXT')
+        except sqlite3.OperationalError:
+            pass  # Column already exists
         
         conn.commit()
         conn.close()
@@ -84,7 +91,9 @@ class Storage:
                         "app_id": tx.app_id,
                         "type": tx.type,
                         "payload": tx.payload,
-                        "auth": tx.auth
+                        "auth": tx.auth,
+                        "timestamp": tx.timestamp,
+                        "gas_limit": tx.gas_limit
                     }
                 tx_list.append(tx_data)
                 
@@ -138,7 +147,9 @@ class Storage:
                 tx_data.get('app_id'),
                 tx_data['type'],
                 tx_data['payload'],
-                tx_data.get('auth', {})
+                tx_data.get('auth', {}),
+                timestamp=tx_data.get('timestamp'),
+                gas_limit=tx_data.get('gas_limit')
             ))
             
         block = Block(idx, transactions, previous_hash, validator, signature)
@@ -210,14 +221,29 @@ class Storage:
         conn.commit()
         conn.close()
 
-    def save_transaction(self, tx_hash, tx_data, block_idx, status, events, error, timestamp):
+    def _json_serializer(self, obj):
+        """Helper to serialize objects like Principal"""
+        if isinstance(obj, Principal):
+            return obj.id
+        raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
+
+    def save_transaction(self, tx_hash, tx_data, block_idx, status, events, error, timestamp, contract_address=None):
         """Save transaction details."""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         cursor.execute('''
-            INSERT OR REPLACE INTO transactions (hash, data, block_idx, status, events, error, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (tx_hash, json.dumps(tx_data), block_idx, status, json.dumps(events), error, timestamp))
+            INSERT OR REPLACE INTO transactions (hash, data, block_idx, status, events, error, timestamp, contract_address)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            tx_hash, 
+            json.dumps(tx_data, default=self._json_serializer), 
+            block_idx, 
+            status, 
+            json.dumps(events, default=self._json_serializer), 
+            error, 
+            timestamp, 
+            contract_address
+        ))
         conn.commit()
         conn.close()
 
@@ -232,7 +258,7 @@ class Storage:
         if not row:
             return None
             
-        # hash, data, block_idx, status, events, error, timestamp
+        # hash, data, block_idx, status, events, error, timestamp, contract_address
         return {
             "hash": row[0],
             "data": json.loads(row[1]),
@@ -240,7 +266,8 @@ class Storage:
             "status": row[3],
             "events": json.loads(row[4]),
             "error": row[5],
-            "timestamp": row[6]
+            "timestamp": row[6],
+            "contract_address": row[7] if len(row) > 7 else None
         }
 
     def reindex_transactions(self):
@@ -307,3 +334,22 @@ class Storage:
         conn.commit()
         conn.close()
         print(f"Reindexed {count} transactions.")
+
+    def get_all_accounts(self):
+        """Retrieve all accounts."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute('SELECT address, balance, code, storage, owner_app FROM accounts')
+        rows = cursor.fetchall()
+        conn.close()
+        
+        accounts = {}
+        for row in rows:
+             address, balance, code, storage_json, owner_app = row
+             accounts[address] = {
+                "balance": balance,
+                "code": code,
+                "storage": json.loads(storage_json) if storage_json else {},
+                "owner_app": owner_app
+             }
+        return accounts

@@ -45,6 +45,9 @@ class Lexer:
             ("EMIT", r"\bemit\b"),
             ("NUMBER", r"\d+(\.\d*)?"),  # Integer or decimal number
             ("STRING", r'"[^"\\]*(\\.[^"\\]*)*"'),  # String literals
+            ("INTERNAL", r"\binternal\b"),  # Internal visibility
+            ("EXTERNAL", r"\bexternal\b"),  # External visibility
+            ("PURE", r"\bpure\b"),          # Pure function modifier (no state read/write)
             ("PUBLIC", r"\bpublic\b"),  # Public visibility
             ("PRIVATE", r"\bprivate\b"),  # Private visibility
             ("PROTECTED", r"\bprotected\b"),  # Protected visibility

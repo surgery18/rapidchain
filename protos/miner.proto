@@ -128,6 +128,7 @@ message TransactionResponse {
   int32 block_index = 9;
   string error = 10;
   repeated EventResponse events = 11;
+  string contract_address = 12;
 }
 
 message SubscribeEventsRequest {

@@ -284,6 +284,14 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
             context.set_details(str(e))
             return miner_pb2.BlockResponse()
 
+    def _json_serializer(self, obj):
+        """Helper to serialize objects like Principal"""
+        # Import dynamically or assume Principal available if imported
+        from sol.bytecode import Principal
+        if isinstance(obj, Principal):
+            return obj.id
+        raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
+
     def GetTransaction(self, request, context):
         """Get transaction by hash."""
         try:
@@ -301,11 +309,18 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
                     events.append(miner_pb2.EventResponse(
                         contract_address=e["contract"],
                         event_name=e["name"],
-                        args_json=json.dumps(e["args"]),
+                        args_json=json.dumps(e["args"], default=self._json_serializer),
                         tx_hash=request.hash,
                         block_index=-1, # TODO: Store block index in receipt
                         timestamp=0 # TODO: Store timestamp
                     ))
+
+                # Get contract address from receipt if available
+                # contract_address = receipt.get("contract_address", "")
+                
+                # We can't return full response here because receipt doesn't have tx data.
+                # Use it to augment stored_tx later if needed, but storage should have it.
+                pass
 
             # Try to fetch from storage if not in receipts (or if receipts are empty after restart)
             stored_tx = self.blockchain.storage.get_transaction(request.hash)
@@ -316,7 +331,7 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
                     events.append(miner_pb2.EventResponse(
                         contract_address=e["contract"],
                         event_name=e["name"],
-                        args_json=json.dumps(e["args"]),
+                        args_json=json.dumps(e["args"], default=self._json_serializer),
                         tx_hash=request.hash,
                         block_index=stored_tx["block_idx"],
                         timestamp=stored_tx["timestamp"]
@@ -328,12 +343,13 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
                     principal_id=stored_tx["data"]["principal_id"],
                     app_id=stored_tx["data"].get("app_id", ""),
                     type=stored_tx["data"]["type"],
-                    payload_json=json.dumps(stored_tx["data"]["payload"]),
+                    payload_json=json.dumps(stored_tx["data"]["payload"], default=self._json_serializer),
                     timestamp=stored_tx["timestamp"],
                     status=stored_tx["status"],
                     block_index=stored_tx["block_idx"],
                     error=stored_tx["error"],
-                    events=events
+                    events=events,
+                    contract_address=stored_tx.get("contract_address", "")
                 )
 
             
@@ -346,7 +362,7 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
                             principal_id=tx.principal_id,
                             app_id=tx.app_id if tx.app_id else "",
                             type=tx.type,
-                            payload_json=json.dumps(tx.payload),
+                            payload_json=json.dumps(tx.payload, default=self._json_serializer),
                             timestamp=tx.timestamp,
                             status="PENDING",
                             block_index=-1,
@@ -388,7 +404,7 @@ class Node(miner_pb2_grpc.MinerServiceServicer):
                                 yield miner_pb2.EventResponse(
                                     contract_address=e["contract"],
                                     event_name=e["name"],
-                                    args_json=json.dumps(e["args"]),
+                                    args_json=json.dumps(e["args"], default=self._json_serializer),
                                     tx_hash=tx_hash,
                                     block_index=block.index,
                                     timestamp=block.timestamp
